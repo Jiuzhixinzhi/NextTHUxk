@@ -66,6 +66,15 @@ src/
 10. **Svelte 5 runes 注意**：`.svelte.ts` 模块内**禁止导出 `$derived`**（编译器报 derived_invalid_export）——导出为纯函数，组件内以 `$derived.by(() => fn())` 包裹获得响应式；`$effect` 只写在 .svelte 组件内。
 11. **旧数据迁移**：v3 起 `stageCart`/`config`/`grade` 键废弃（DATA_VER=7 首启清理，用户定稿：直接丢弃）；草稿 baseFlag 缺位自动按池行回填。
 
+## 常见回归（2026-12-11 复盘）
+
+1. **选课态身份只认池行**：搜索行没有 `zy`/`typeCode`（`applyMarks` 只写 selected/isCandidate）。已选卡片的志愿号、类型、概率一律从 `session.allCourses` 取；取不到显示「已选/未知」，禁止 `|| 3`、`typeCodeToFlag('')` 之类的兜底造值——会一路污染高亮、概率与草稿快照。
+2. **展示副本要显式订阅**：`search.rows` 是副本，池变更不会自动重标；凡「池 → 展示副本」的镜像都挂 `onSelectedChanged`（退课同步即此例）。
+3. **派生占用带身份**：课程派生的 `ManualEvent` 必须带 `sourceKey`；冲突检测按同源跳过、按身份/区间去重（不能按 `when` 文本：课程是「2大节」、占用是「09:50-11:25」）。
+4. **时间语义唯一出口 `spansOf`，入参要带草稿身份**：`DraftCourse` 没有 `attr/typeLabel`，类型/学分启发式必须接受 `baseFlag`（1cr 体育），否则草稿预览与正式课表漂移。
+5. **异步跳转意图用 nonce 一次性消费**：`highlightJumpTarget` 这类 async 全局意图，每个 `await` 后判废；未命中清 `lastHit` 并回顶，别让旧调用吃掉新跳转。
+6. **数据可得性按课验证**：评教 `fs1..fs7` 有，不代表每门课都有优先人数 `(N)`；先加只读诊断（原始串/日志）再下结论。
+
 ## 验证方式
 
 自动化：`pnpm check`（svelte-check 0 error）→ `pnpm test`（vitest 全绿）→ `pnpm build` 成功。
