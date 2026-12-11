@@ -3,7 +3,7 @@
 
   const activeDraft = $derived.by(() => activeDraftNow());
   import { detectConflicts } from '../../lib/domain/conflict';
-  import { session } from '../../lib/stores/session.svelte.ts';
+  import { session, toggleDraftOccupancy } from '../../lib/stores/session.svelte.ts';
   import { showToast } from '../../lib/stores/toast.svelte.ts';
   import { openWindow } from '../../lib/stores/modal.svelte.ts';
   import DraftCourseRow from './DraftCourseRow.svelte';
@@ -111,6 +111,7 @@
               onFlag={(f: Flag) => updateActiveCourse(ci, { flag: f })}
               onZy={(z) => updateActiveCourse(ci, { zy: z })}
               onRemove={() => removeActiveCourse(ci)}
+              onOccupy={() => void toggleDraftOccupancy(c)}
             />
           {/each}
         </div>
@@ -160,6 +161,7 @@
                   onFlag={(f: Flag) => updateDraftCourse(d.id, ci, { flag: f })}
                   onZy={(z) => updateDraftCourse(d.id, ci, { zy: z })}
                   onRemove={() => removeDraftCourse(d.id, ci)}
+                  onOccupy={() => void toggleDraftOccupancy(c)}
                 />
               {/each}
             </div>

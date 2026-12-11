@@ -160,10 +160,13 @@ export function volColor(course: Course, isQueuePhase: boolean): VolColor {
   return { level: 'hard', color: '#ee4d4d', bg: 'rgba(238,77,77,.1)', pct: Math.min(ratio * 100, 100) };
 }
 
-/** 志愿串 → [v1,v2,v3]（右对齐补 0；纯优先 (N) → 全 0 + priority） */
+/** 志愿串 → [v1,v2,v3]（右对齐补 0；纯优先 (N) → 全 0 + priority）
+ *  解析前先把全角括号 （） 归一成 () 并去首尾空白：教务原始串可能用全角括号/带空格
+ *  （用户报法语（第二外国语）卡没有优先格，优先串疑似 （19） 形态）。 */
 export function parseVolArr(s: string | undefined | null): (number[] & { priority?: number }) | null {
   if (!s) return null;
-  const str = String(s);
+  const str = String(s).replace(/（/g, '(').replace(/）/g, ')').trim();
+  if (!str) return null;
   const priMatch = str.match(/^\((\d+)\)/);
   const pri = priMatch ? parseInt(priMatch[1]!) : 0;
   const cleaned = str.replace(/^\(\d+\)/, '').trim();

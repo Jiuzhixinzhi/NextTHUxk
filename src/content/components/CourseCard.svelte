@@ -4,8 +4,8 @@
   import { ORIGIN_COLORS } from '../../lib/domain/time';
   import { courseCardModel, type ChainNode } from '../../lib/domain/card-model';
   import { deptCodeFromCode, deptNameOf } from '../../lib/api/dept';
-  import { scoreLv } from '../../lib/domain/scores';
-  import { session, doChangeVolunteer, doSubmitCourse, dropCourseFlow } from '../../lib/stores/session.svelte.ts';
+  import { scoreBuckets, lowScoreCount, scoreLv } from '../../lib/domain/scores';
+  import { session, doChangeVolunteer, doSubmitCourse, dropCourseFlow, setPriorityMine } from '../../lib/stores/session.svelte.ts';
   import { addCourseToActive } from '../../lib/stores/drafts.svelte.ts';
   import { probHist } from '../../lib/stores/probhist.svelte.ts';
   import { showToast, showXkResult } from '../../lib/stores/toast.svelte.ts';
@@ -19,12 +19,25 @@
   let busy = $state(false);
   let selFlag = $state<string>(entryBaseFlag(course));
   let selZy = $state<number>(3);
-  let chainFull = $state(false);
+
+  /** 「我符合优先」：按课班记忆的本地开关（只切概率展示口径，不参与提交）；
+   *  键与池行同源（keyOf 归一 seq 前导零），池行/展示行共用同一个记忆 */
+  const mine = $derived(!!session.priorityMine[keyOf(course.code, course.seq)]);
+
+  // ─── 已选卡的池行权威态（展示行是搜索行，applyMarks 不写 zy/typeCode）：effect 里同步
+  //     选择器初值必须读它，否则「加入草稿」把草稿快照记成 3 志愿/必修（法语会被记错），
+  //     提交差量跟着错。声明在 effect 之前，避免 effect 读到后声明的 model 形成环。
+  const liveState = $derived.by(() => {
+    if (!course.selected) return course;
+    const live = session.allCourses.find((x) => keyOf(x.code, x.seq) === keyOf(course.code, course.seq));
+    return live || course;
+  });
 
   $effect(() => {
     // 等值守卫：仅在真正变化时写，消除「写→失效→重跑」振荡面
-    const nf = course.selected ? typeCodeToFlag(course.typeCode) : selFlag;
-    const nz = course.selected ? course.zy || 3 : selZy;
+    const nf = course.selected ? typeCodeToFlag(liveState.typeCode || course.typeCode) : selFlag;
+    // 未知志愿号仍兜底 3（草稿条目必须 1-3；展示高亮走 model.curZy=0，不兜底）
+    const nz = course.selected ? Number(liveState.zy) || 3 : selZy;
     if (nf !== selFlag) selFlag = nf;
     if (nz !== selZy) selZy = nz;
   });
@@ -41,12 +54,16 @@
       allCourses: session.allCourses,
       hist: probHist.map[keyOf(course.code, course.seq)],
       conflictSpans,
+      priorityMine: mine,
     }),
   );
   const meta = $derived(model.meta);
+  const priStat = $derived(model.priStat);
   const capText = $derived(model.capText);
   const openRisk = $derived(model.openRisk);
   const chain = $derived(model.chain);
+  /** 链里至少一格有概率：全部无数据时整块不渲染（否则展开每张缺数据的卡都冒 9 个灰格） */
+  const chainHasProb = $derived(chain.some((n) => !n.muted));
   const cardDelta = $derived(model.delta);
   const miniNum = $derived(model.miniNum);
   const conflicts = $derived(model.conflicts);
@@ -56,6 +73,23 @@
   const selZyDisp = $derived(model.selZyDisp);
 
   const scoreRef = $derived(course._scoreRef);
+
+  // ─── 校评 7 档分布（悬停/聚焦浮层）：纯本地缓存数据，不发请求；
+  //     旧缓存无 f（分档）→ scoreDist = null，徽章保留原生 title 降级 ───
+  let scoreTip = $state(false);
+  const scoreDist = $derived.by(() => {
+    const f = scoreRef?.f;
+    if (!f || !f.length) return null;
+    const buckets = scoreBuckets(f); // index0 = 1 分
+    const bars = buckets.reduce((m, n) => (n > m ? n : m), 0) || 1; // 条长基准 = 最高档人数
+    const total = scoreRef?.count || buckets.reduce((s, n) => s + n, 0);
+    const low = lowScoreCount(f); // ≤3 分（1+2+3 档）
+    const rows = buckets
+      .map((n, i) => ({ score: i + 1, n, pct: Math.round((n / bars) * 100), low: i < 3 })) // 1–3 分整行标红
+      .reverse(); // 7 分在上、1 分在下
+    const lowPct = total > 0 ? Math.round((low / total) * 1000) / 10 : 0;
+    return { rows, total, low, lowPct };
+  });
 
   // ─── 课号拆段：首位·院系码(蓝)·尾段（尾段末位承载学分：放大加粗） ───
   const codeParts = $derived.by(() => {
@@ -84,19 +118,22 @@
   });
   const exp = $derived(cardExpanded(cardKey, autoOpen));
 
-  /** 切换展开；收起时重置链行展开态，再展开不残留 */
+  // 卡片收起时关掉校评浮层：否则「全部收起 / 再展开」后浮层会无悬停地自己出现
+  $effect(() => {
+    if (!exp) scoreTip = false;
+  });
+
+  /** 切换展开（志愿格常显，无需收起时复位任何链行状态） */
   function toggleExp(): void {
     toggleCard(cardKey, autoOpen);
-    if (!cardExpanded(cardKey, autoOpen)) chainFull = false;
   }
 
-  /** 整卡点击切换展开；按钮/下拉/链接等交互元素不触发 */
+  /** 整卡点击切换展开；按钮/下拉/链接等交互元素不触发。
+   *  校评徽章/浮层也排除：悬停看分布时误点不应把卡片收起、连浮层一起关掉。 */
   function onCardClick(ev: MouseEvent): void {
-    if ((ev.target as HTMLElement).closest('button, select, a, input, option')) return;
+    if ((ev.target as HTMLElement).closest('button, select, a, input, option, .nx-score-wrap')) return;
     toggleExp();
   }
-
-  /** 级联链完整渲染由操作行概率按钮（.nx-prob-btn）切换 chainFull 驱动 */
 
   function onAddDraft() {
     const res = addCourseToActive(course, selFlag as Flag, selZy);
@@ -132,7 +169,10 @@
   }
 
   async function onVolChange(dir: 'up' | 'down') {
-    const zy = course.zy || 1;
+    // 基准必须是解析后的 curZy（展示行是搜索行，zy 恒空）：否则从池行取到志愿号后
+    // ▲▼ 已按 curZy 放开，这里仍读 course.zy||1，点击会降成空操作/错档。
+    const zy = model.curZy;
+    if (!(zy > 0)) return;
     const target = dir === 'up' ? zy - 1 : zy + 1;
     if (target < 1 || target > 3) return;
     const res = await doChangeVolunteer(course.code, course.seq, target);
@@ -145,13 +185,12 @@
 
     <button
       type="button"
-      class="nx-chain-node {node.active ? 'active' : ''} {node.muted ? 'muted' : ''}"
-      style="{node.muted ? '' : 'background:' + node.color + ';color:#fff;'}"
+      class="nx-chain-node {node.active ? 'active' : ''} {node.pri ? 'pri' : ''} {node.pri && mine ? 'mine' : ''} {node.muted ? 'muted' : ''}"
       title="{node.title}"
       onclick={() => {
         openWindow({ kind: 'probTrend', code: course.code, seq: course.seq, flag: node.flag, zy: node.zy });
       }}
-    >{node.pct}</button
+    ><span class="nx-chain-p" style={node.muted ? '' : 'background:' + (node.pri ? '#8b5cf6' : node.color) + ';color:#fff;'}>{node.muted ? '—' : node.pct}</span><span class="nx-chain-r">{node.ratio && node.ratio !== '无数据' ? node.ratio : '—'}</span></button
     >
   {/snippet}
 
@@ -161,11 +200,11 @@
         type="button"
         class="nx-prob-btn"
         style="color:{meta.color};background:{meta.bg};"
-        title={chainFull ? '收起全部类型×志愿概率' : '展开全部类型×志愿概率'}
+        title="查看当前志愿的趋势"
         onclick={() => {
-          if (chain.length) chainFull = !chainFull;
+          openWindow({ kind: 'probTrend', code: course.code, seq: course.seq, flag: model.curFlag, zy: model.curZy });
         }}
-      >{meta.prob >= 0 ? meta.percentLabel : meta.label}{chain.length ? (chainFull ? ' ▴' : ' ▾') : ''}</button>
+      >{meta.prob >= 0 ? meta.percentLabel : meta.label}</button>
       {#if cardDelta !== null}
         <span class="nx-trend-delta {cardDelta > 0 ? 'up' : cardDelta < 0 ? 'down' : ''}" title="相对上一志愿检查点窗口">
           {cardDelta > 0 ? '▲ +' + cardDelta + '%' : cardDelta < 0 ? '▼ ' + cardDelta + '%' : '– 0%'}
@@ -204,9 +243,61 @@
       <span class="nx-head-right">
         {#if scoreRef}
           <span
-            class="nx-score-badge {scoreLv(scoreRef.avg)}"
-            title="教务系统评教均分（7 分制，按授课教师匹配）· {scoreRef.count}人参评 · 数据截至上一学期"
-          >校评 {scoreRef.avg.toFixed(1)}<i>{scoreRef.count}人</i></span>
+            class="nx-score-wrap"
+            role="presentation"
+            onmouseenter={() => {
+              scoreTip = true;
+            }}
+            onmouseleave={() => {
+              scoreTip = false;
+            }}
+          >
+            <span
+              class="nx-score-badge {scoreLv(scoreRef.avg)}"
+              role="button"
+              tabindex="0"
+              aria-expanded={scoreTip && !!scoreDist}
+              aria-label="校评 {scoreRef.avg.toFixed(1)} 分（7 分制），{scoreRef.count} 人参评{scoreDist
+                ? '，悬停或聚焦查看 7 档分布'
+                : ''}"
+              title={scoreDist
+                ? undefined
+                : `教务系统评教均分（7 分制，按授课教师匹配）· ${scoreRef.count}人参评 · 数据截至上一学期`}
+              onfocus={() => {
+                scoreTip = true;
+              }}
+              onblur={() => {
+                scoreTip = false;
+              }}
+              onkeydown={(e) => {
+                if (e.key === 'Escape') scoreTip = false;
+              }}
+            >校评 {scoreRef.avg.toFixed(1)}<i>{scoreRef.count}人</i></span
+            >
+            {#if scoreTip && scoreDist}
+              <div class="nx-score-pop" role="dialog" aria-label="校评分布">
+                <div class="nx-score-pop-head">
+                  <span class="nx-score-pop-title">校评分布</span>
+                  <span class="nx-score-pop-mode">7 分制</span>
+                </div>
+                <div class="nx-score-pop-sub">{course.name} · {course.teacher || '—'} · {scoreDist.total} 人参评</div>
+                <div class="nx-score-rows">
+                  {#each scoreDist.rows as r (r.score)}
+                    <div class="nx-score-row" class:low={r.low}>
+                      <span class="nx-score-lab">{r.score}</span>
+                      <span class="nx-score-bar"><i style="width:{r.pct}%"></i></span>
+                      <span class="nx-score-cnt"><b>{r.n}</b> 人</span>
+                    </div>
+                  {/each}
+                </div>
+                <div class="nx-score-foot">
+                  <span class="nx-score-low">{scoreDist.low}</span>
+                  <span class="nx-score-lowlabel">人打了低分（≤3 分 · {scoreDist.lowPct}%）</span>
+                  <span class="nx-score-src">教务评教</span>
+                </div>
+              </div>
+            {/if}
+          </span>
         {/if}
         {#if course._tbRef && course._tbRef.count}
           <button
@@ -263,7 +354,26 @@
       </div>
     {/if}
 
-    {#if !session.isQueuePhase && chainFull && chain.length}
+    {#if !session.isQueuePhase && chain.length && chainHasProb}
+      {@const myZy = model.curZy}
+      <div class="nx-chain-head">
+        <span class="nx-chain-mine"
+          >{meta.flagLabel}{#if myZy} · 我的 {myZy} 志愿{:else if course.selected} · 已选{/if}{#if mine && priStat} · 优先{/if}</span
+        >
+        <span class="nx-chain-pct" style="color:{mine && priStat ? '#6d28d9' : meta.color}">{meta.percentLabel || meta.label}</span>
+        <span class="nx-chain-legend">上=中签率 · 下=报名/可争位</span>
+        {#if priStat}
+          <button
+            type="button"
+            class="nx-pri-sw"
+            class:on={mine}
+            title={mine ? '勾选：按优先通道算我的概率（点击取消）' : '勾选：按优先通道算我的概率'}
+            onclick={() => {
+              void setPriorityMine(keyOf(course.code, course.seq), !mine);
+            }}><span class="bx"></span>我符合优先</button
+          >
+        {/if}
+      </div>
       <div class="nx-chain">
         {#each chain as node (node.key)}
           {@render chainNode(node)}

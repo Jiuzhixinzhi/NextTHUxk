@@ -132,12 +132,12 @@ export async function backupImport(jsonStr: string): Promise<void> {
         /* fail-soft */
       }
     }
-    // 3) 占用：按 名称+星期+起止 去重
+    // 3) 占用：按 来源课班(无则名称)+星期+起止+周次 去重
     let mAdd = 0;
-    const mSeen = new Set(session.manualEvents.map(m => [m.name, m.day, m.begin, m.end].join('|')));
+    const mSeen = new Set(session.manualEvents.map(m => [m.sourceKey || m.name, m.day, m.begin, m.end, m.week || ''].join('|')));
     manualRows.forEach(m => {
       if (!m || !m.name) return;
-      const key = [m.name, m.day, m.begin, m.end].join('|');
+      const key = [m.sourceKey || m.name, m.day, m.begin, m.end, m.week || ''].join('|');
       if (mSeen.has(key)) return;
       mSeen.add(key);
       const id = Date.now() + mAdd;
@@ -149,9 +149,11 @@ export async function backupImport(jsonStr: string): Promise<void> {
         day: parseInt(String(m.day), 10) || 1,
         begin: m.begin || '18:00',
         end: m.end || '19:30',
+        week: m.week,
         time: '',
         manual: true,
         credits: 0,
+        sourceKey: m.sourceKey,
       });
       mAdd++;
     });

@@ -2,24 +2,23 @@
   import type { DraftCourse, Flag } from '../../lib/domain/types';
   import { allowedFlags, flagName } from '../../lib/domain/flags';
   import { currentProbMeta, QUEUE_CAP_STYLE, queueCapLevel } from '../../lib/domain/probability';
+  import { isOccupiedBy } from '../../lib/domain/occupancy';
   import { session } from '../../lib/stores/session.svelte.ts';
   import { jumpTo } from '../../lib/stores/search.svelte.ts';
   import { keyOf } from '../../lib/core/utils';
 
-  let { course, onFlag, onZy, onRemove }: { course: DraftCourse; onFlag: (f: Flag) => void; onZy: (z: number) => void; onRemove: () => void } = $props();
+  let { course, onFlag, onZy, onRemove, onOccupy }: { course: DraftCourse; onFlag: (f: Flag) => void; onZy: (z: number) => void; onRemove: () => void; onOccupy: () => void } = $props();
 
   const ac = $derived.by(() => session.allCourses.find((x: { code: string; seq: string }) => keyOf(x.code, x.seq) === keyOf(course.code, course.seq)));
   const meta = $derived.by(() => (ac ? currentProbMeta(ac, course.flag, course.zy) : null));
   const qd = $derived.by(() => session.queueDataMap[keyOf(course.code, course.seq)]);
   /** 余位档位（与课表块/课程卡同源）：无 qd 数据在课余量阶段按已满显示（旧版同款） */
   const capLv = $derived.by(() => queueCapLevel(qd?.qRemaining, qd?.qQueue ?? 0));
-  // 已选/排队徽章：派生自池行状态（快照行不落冗余字段）——上游 PR #53 同款
-  const selState = $derived.by(() => {
-    const k = keyOf(course.code, course.seq);
-    if (session.candidateCourses.some((x: { code: string; seq: string }) => keyOf(x.code, x.seq) === k)) return '排队';
-    if (ac && (ac as { selected?: boolean }).selected) return '已选';
-    return '';
-  });
+  // 状态芯片三态（用户决策）：已选 → 绿色不可点（时间已在课表，无需再登记占用）；
+  // 否则「占用 / 已占用」可点切换。排队徽章降级为纯信息，排队中的课仍可占用（还没占住时间）。
+  const sel = $derived.by(() => !!ac?.selected);
+  const occ = $derived.by(() => isOccupiedBy(session.manualEvents, keyOf(course.code, course.seq)));
+  const queued = $derived.by(() => session.candidateCourses.some((x: { code: string; seq: string }) => keyOf(x.code, x.seq) === keyOf(course.code, course.seq)));
 </script>
 
 <div style="display:flex;align-items:center;gap:4px;padding:3px 0;font-size:11px;border-bottom:1px solid rgba(0,0,0,.03);">
@@ -30,11 +29,8 @@
     onclick={() => jumpTo(course.code, course.seq, course.teacher)}
   >{course.name}</span
   >
-  {#if selState}
-    <span
-      style="font-size:9px;font-weight:600;padding:0 4px;border-radius:4px;white-space:nowrap;{selState === '排队' ? 'color:#ff9f1a;background:rgba(255,159,26,.14);' : 'color:#07c160;background:rgba(7,193,96,.14);'}"
-      title="该课在教务侧{selState === '排队' ? '处于候补队列' : '已选入课表'}"
-    >{selState}</span>
+  {#if queued}
+    <span style="font-size:9px;font-weight:600;padding:0 4px;border-radius:4px;white-space:nowrap;color:#ff9f1a;background:rgba(255,159,26,.14);" title="该课在教务侧处于候补队列">排队</span>
   {/if}
   <span style="font-size:10px;color:var(--nx-faint);">{course.credits}学分</span>
   <select
@@ -68,6 +64,12 @@
       >{meta.percentLabel || meta.label}</span
       >
     {/if}
+  {/if}
+
+  {#if sel}
+    <span class="nx-draft-st sel" title="已在正选：时间已被课表占用，无需再登记占用">已选</span>
+  {:else}
+    <button type="button" class="nx-draft-st {occ ? 'on' : ''}" title={occ ? '点击取消占用' : '把该课时间登记为自定义占用'} onclick={onOccupy}>{occ ? '已占用' : '占用'}</button>
   {/if}
 
   <button

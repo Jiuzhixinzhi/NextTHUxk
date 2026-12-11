@@ -65,6 +65,9 @@ export interface TbEntry {
 export interface ScoreEntry {
   avg: number;
   count: number;
+  /** 7 档人数（index0 = 1 分 … index6 = 7 分）；旧缓存 / 防御读可能缺省，
+   *  取用前一律经 scoreBuckets() 归一（长度固定 7，缺省全 0），勿直接下标解引用 */
+  f?: number[];
 }
 
 /** 草稿课程条目（快照字段，与 Course 子集同构） */
@@ -103,6 +106,10 @@ export interface ManualEvent {
   time: string;
   manual: true;
   credits: number;
+  /** 占用的周次串（如 '1-8周'；缺省 = 全周——旧数据天然兼容） */
+  week?: string;
+  /** 课派生占用的来源课班键 keyOf(code, seq)；手工占用无此字段 */
+  sourceKey?: string;
 }
 
 /** 课余量行（队列阶段） */

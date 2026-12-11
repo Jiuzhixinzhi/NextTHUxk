@@ -487,44 +487,178 @@
   white-space: nowrap;
 }
 
-/* 级联中签率链 */
+/* 中签链：9×1 双行志愿格（3 类型 × 3 志愿；任选有优先档时 10 格）——展开即常显
+   上=中签率彩色药丸，下=报名/可争位；当前志愿格描蓝（2px 环 + 淡蓝底） */
 .nx-chain {
   display: flex;
-  gap: 2px;
+  gap: 4px;
 }
 .nx-chain-node {
   flex: 1;
-  min-width: 24px;
-  text-align: center;
-  font-size: 9.5px;
-  font-weight: 700;
-  padding: 2px 0;
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 1px;
+  border-radius: 6px;
+  background: rgba(28, 39, 64, 0.03);
   border: none;
-  appearance: none;
-  background: none;
+  cursor: pointer;
   font-family: inherit;
   color: inherit;
+  appearance: none;
 }
 .nx-chain-node:hover {
-  filter: brightness(0.92);
+  filter: brightness(0.96);
 }
 .nx-chain-node:focus-visible {
   outline: 1.5px dashed var(--nx-accent);
-  outline-offset: 0;
-}
-.nx-chain-node.muted {
-  background: rgba(0, 0, 0, 0.05);
-  color: var(--nx-faint);
-  font-weight: 400;
 }
 .nx-chain-node.active {
-  outline: 1.5px solid var(--nx-accent);
-  outline-offset: -1.5px;
+  background: rgba(47, 107, 255, 0.07);
+  box-shadow: 0 0 0 2px rgba(47, 107, 255, 0.55);
 }
-/* 当前选法概率按钮：加框可点，展开/收起操作行上方完整志愿链 */
+.nx-chain-p {
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: #fff;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+.nx-chain-node.muted .nx-chain-p {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--nx-faint);
+}
+.nx-chain-r {
+  font-size: 8.5px;
+  color: var(--nx-ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nx-chain-node.active .nx-chain-r {
+  color: var(--nx-accent);
+  font-weight: 700;
+}
+/* 优先格：任选优先独立档（(N) 前缀）——紫色药丸 + 右上角「优先」角标；
+   「我符合优先」勾上时整格再加紫环（.mine），与普通志愿的蓝环（.active）区分 */
+.nx-chain-node.pri {
+  position: relative;
+  background: rgba(139, 92, 246, 0.06);
+}
+.nx-chain-node.pri .nx-chain-p {
+  background: #8b5cf6;
+}
+.nx-chain-node.pri.muted .nx-chain-p {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--nx-faint);
+}
+.nx-chain-node.pri::after {
+  content: "优先";
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #6d28d9;
+  color: #fff;
+  font-size: 7px;
+  font-weight: 800;
+  line-height: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.nx-chain-node.pri.mine {
+  background: rgba(139, 92, 246, 0.1);
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.6);
+}
+/* 链标题行：{类型} · 我的 N 志愿 + 当前概率 + 格义图例（窄屏隐图例，格子优先） */
+.nx-chain-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 1px;
+}
+.nx-chain-mine {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--nx-accent);
+}
+.nx-chain-pct {
+  font-size: 11px;
+  font-weight: 800;
+}
+.nx-chain-legend {
+  margin-left: auto;
+  font-size: 8.5px;
+  color: var(--nx-faint);
+}
+/* 「我符合优先」开关（按课班记忆）：紫描边 ↔ 紫实心 + 勾；只在有优先档时出现 */
+.nx-pri-sw {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.08);
+  color: #6d28d9;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: pointer;
+  align-self: center;
+}
+.nx-pri-sw:hover {
+  filter: brightness(0.97);
+}
+.nx-pri-sw .bx {
+  flex: none;
+  position: relative;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid rgba(139, 92, 246, 0.55);
+  border-radius: 3px;
+  background: #fff;
+  display: inline-block;
+}
+.nx-pri-sw.on {
+  background: #8b5cf6;
+  border-color: transparent;
+  color: #fff;
+}
+.nx-pri-sw.on .bx {
+  border-color: #fff;
+  background: #fff;
+}
+.nx-pri-sw.on .bx::after {
+  content: "✓";
+  position: absolute;
+  inset: -3px 0 0 1px;
+  color: #6d28d9;
+  font-size: 9px;
+  font-weight: 900;
+}
+@media (max-width: 420px) {
+  .nx-chain-legend {
+    display: none;
+  }
+  /* 图例隐藏后开关自己靠右（图例的 auto margin 不再存在） */
+  .nx-pri-sw {
+    margin-left: auto;
+    font-size: 9px;
+    padding: 1px 6px;
+  }
+}
+/* 当前选法概率按钮：加框可点，点击打开当前志愿的概率趋势（链格已常显，不再切换） */
 .nx-prob-btn {
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 6px;
@@ -822,6 +956,148 @@
   background: rgba(238, 77, 77, 0.12);
   color: var(--nx-red);
 }
+.nx-score-badge:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.18);
+}
+
+/* 校评悬停：7 档分布浮层（逐档条形；低分 1–3 分整行标红）。
+   纯本地缓存数据，无网络请求；旧缓存无分档时组件不渲染浮层、保留原生 title。 */
+.nx-score-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.nx-score-pop {
+  position: absolute;
+  top: 22px;
+  right: 0;
+  width: 238px;
+  z-index: 60;
+  background: var(--nx-glass-strong);
+  backdrop-filter: var(--nx-glass-blur-strong);
+  -webkit-backdrop-filter: var(--nx-glass-blur-strong);
+  box-shadow: var(--nx-lg-edge), 0 14px 40px rgba(28, 39, 64, 0.18);
+  border-radius: 12px;
+  padding: 10px 11px 9px;
+  cursor: default;
+}
+/* 小三角：指向徽章 */
+.nx-score-pop::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: 34px;
+  width: 10px;
+  height: 10px;
+  background: var(--nx-glass-strong);
+  transform: rotate(45deg);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.9);
+}
+.nx-score-pop-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.nx-score-pop-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--nx-ink);
+}
+.nx-score-pop-mode {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--nx-accent);
+  background: rgba(47, 107, 255, 0.1);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.nx-score-pop-sub {
+  margin-top: 2px;
+  font-size: 9.5px;
+  color: var(--nx-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nx-score-rows {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.nx-score-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 12px;
+}
+.nx-score-lab {
+  width: 16px;
+  text-align: right;
+  font-size: 9.5px;
+  color: var(--nx-faint);
+  font-variant-numeric: tabular-nums;
+}
+.nx-score-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(28, 39, 64, 0.05);
+  overflow: hidden;
+}
+.nx-score-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #2f6bff, #7aa2ff);
+}
+.nx-score-cnt {
+  width: 42px;
+  text-align: right;
+  font-size: 9.5px;
+  color: var(--nx-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.nx-score-cnt b {
+  font-weight: 800;
+}
+.nx-score-row.low .nx-score-lab,
+.nx-score-row.low .nx-score-cnt {
+  color: var(--nx-red);
+}
+.nx-score-row.low .nx-score-bar i {
+  background: linear-gradient(90deg, var(--nx-red), #ff8a8a);
+}
+.nx-score-foot {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(28, 39, 64, 0.07);
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.nx-score-low {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--nx-red);
+  font-variant-numeric: tabular-nums;
+}
+.nx-score-lowlabel {
+  font-size: 9.5px;
+  color: var(--nx-ink-soft);
+}
+.nx-score-src {
+  margin-left: auto;
+  font-size: 8.5px;
+  color: var(--nx-faint);
+}
+@media (max-width: 420px) {
+  .nx-score-pop {
+    right: -4px;
+    width: min(238px, calc(100vw - 32px));
+  }
+}
 
 /* Toast */
 .nx-toast {
@@ -1052,6 +1328,43 @@
   gap: 5px;
   flex-wrap: wrap;
   margin-top: 6px;
+}
+/* 草稿行状态芯片（三态，用户决策）：紫描边「占用」→ 紫实心「已占用」；已选为绿底不可点 */
+.nx-draft-st {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 92, 246, 0.32);
+  background: rgba(139, 92, 246, 0.08);
+  color: #6d28d9;
+  font-family: inherit;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+.nx-draft-st:hover {
+  background: rgba(139, 92, 246, 0.16);
+  border-color: rgba(139, 92, 246, 0.5);
+}
+.nx-draft-st.on {
+  border-color: transparent;
+  background: rgba(139, 92, 246, 0.92);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(109, 40, 217, 0.28);
+}
+.nx-draft-st.on:hover {
+  background: rgba(139, 92, 246, 1);
+}
+.nx-draft-st.sel {
+  border-color: transparent;
+  background: rgba(7, 193, 96, 0.14);
+  color: var(--nx-green);
+  cursor: default;
+}
+.nx-draft-st.sel::before {
+  content: "✓ ";
+  font-size: 9px;
 }
 .nx-manual-chip {
   border: 1px solid rgba(139, 92, 246, 0.3);

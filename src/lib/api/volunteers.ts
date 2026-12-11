@@ -11,6 +11,7 @@ import { fetchPage, fetchPost } from '../net/http';
 import { pagedFetch } from '../net/paged';
 import { deptCodeOf, deptOfCourse } from './dept';
 import { isSportsCourse } from '../domain/flags';
+import { parseVolArr } from '../domain/probability';
 
 export function parseVolFromHtml(html: string): Record<string, VolDatum> {
   const map: Record<string, VolDatum> = {};
@@ -234,6 +235,30 @@ export async function fetchVolunteer(ctx: Ctx, courses: Course[], opts: VolOpts)
   return map;
 }
 
+// ─── 优先串诊断（只 log、不猜；按 raw 去重，避免每轮合并刷屏）───────
+
+/** 已告警过的原始串：括号变体 / 第 4 个数两种候选各一份（raw 相同只报一次） */
+const priBracketWarned = new Set<string>();
+const priNum4Warned = new Set<string>();
+
+/** 优先人数解析诊断：parseVolArr 没认出优先人数时，把教务原始串打到 Console，
+ *  用来判断真实格式——是全角括号变体，还是第 4 个数才是优先人数。
+ *  本轮只记录、不改解析行为（拿到真实串再决定第 4 个数何去何从）。 */
+function diagPriRaw(v: VolDatum): void {
+  const raw = v.volOptional;
+  if (!raw) return;
+  if ((parseVolArr(raw)?.priority || 0) > 0) return;
+  if (/[（(]/.test(raw) && !priBracketWarned.has(raw)) {
+    priBracketWarned.add(raw);
+    console.warn(TAG, '[vol] 优先串未解析', v.code, v.seq, raw);
+  }
+  const nums = raw.match(/\d+/g);
+  if (nums && nums.length >= 4 && !priNum4Warned.has(raw)) {
+    priNum4Warned.add(raw);
+    console.warn(TAG, '[vol] 优先串未解析(4+)', v.code, v.seq, raw);
+  }
+}
+
 /** 志愿数据合并进课程池行（段精确匹配，多段宁缺毋滥） */
 export function applyVolunteer(courses: Course[], volData: Record<string, VolDatum> | undefined): boolean {
   const byCodeAll: Record<string, VolDatum[]> = {};
@@ -246,6 +271,7 @@ export function applyVolunteer(courses: Course[], volData: Record<string, VolDat
       rows.find(r => normSeq(r.seq) === normSeq(c.seq)) ||
       (rows.length === 1 ? rows[0] : null);
     if (v) {
+      diagPriRaw(v);
       const eq =
         c.volRequired === v.volRequired &&
         c.volElective === v.volElective &&

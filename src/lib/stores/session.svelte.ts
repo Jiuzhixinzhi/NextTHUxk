@@ -23,6 +23,8 @@ import { applyVolunteer } from '../api/volunteers';
 import { dropCourse, submitCourse, changeVolunteer } from '../api/write';
 import { attachScores } from '../api/scores';
 import { buildPreviewSpans, type PreviewSpan } from '../domain/conflict';
+import { occupancyKey, occupancyOf } from '../domain/occupancy';
+import { slotDisplayName } from '../domain/time';
 import { markCandidates, mergePoolRows, applyQueueToPool, mergeCandidateRows } from '../domain/pool';
 import { checkPlanCoverage } from '../domain/plancov';
 import { type LevelInfo } from '../domain/zy';
@@ -54,6 +56,8 @@ export const session = $state({
   isQueuePhase: false,
   knote: {} as KnoteMap,
   manualEvents: [] as ManualEvent[],
+  /** 按课班记忆「我符合优先」（keyOf → boolean）：只切概率展示口径，不参与提交 */
+  priorityMine: {} as Record<string, boolean>,
   fetchWarn: '',
   upcomingSync: 0,
 });
@@ -211,10 +215,9 @@ function applyLocalRemoval(code: string, seq: string): void {
 export async function doDropCourse(code: string, seq: string): Promise<{ ok: boolean; msg: string }> {
   const isQueue = session.candidateCourses.some(c => keyOf(c.code, c.seq) === keyOf(code, seq));
   const res = await dropCourse(ctx(), code, seq, isQueue);
-  if (res.ok) {
-    applyLocalRemoval(code, seq);
-    void refreshSelected(false).catch(() => {});
-  }
+  if (res.ok) applyLocalRemoval(code, seq);
+  // 无论成败都校准（轮询假失败时本地池/标记同样要收敛）：提示语仍按 res.ok，只让状态一致
+  await refreshSelected(false).catch(() => {});
   return { ok: res.ok, msg: res.msg };
 }
 
@@ -301,6 +304,67 @@ export async function addManualEvent(name: string, day: number, begin: string, e
   showXkResult({ ok: true, msg: `已添加「${name}」（周${'一二三四五六日'[day - 1]} ${begin}-${end}）` });
 }
 
+/** 草稿行「占用」芯片：把该课时间登记为自定义占用（再点一次取消）。
+ *  已选课不登记（时间已在课表）；排队中的课仍可占用（尚未占住时间）。
+ *  按课程时间串的周次登记——1-8 周的课不会误占 9-16 周；同一课重复登记不叠加。 */
+export async function toggleDraftOccupancy(course: DraftCourse): Promise<void> {
+  const key = keyOf(course.code, course.seq);
+  // ① 已有派生占用 → 整课取消（一次存储写）
+  const mine = session.manualEvents.filter(e => e.sourceKey === key);
+  if (mine.length) {
+    session.manualEvents = session.manualEvents.filter(e => e.sourceKey !== key);
+    try {
+      await store.set(K.manualEvents, JSON.parse(JSON.stringify(session.manualEvents)));
+    } catch (e) {
+      showXkResult({ ok: false, msg: '占用取消失败（重启后会恢复）：' + ((e as Error).message || String(e)) });
+      return;
+    }
+    showXkResult({ ok: true, msg: `已取消「${course.name}」的占用（${mine.length} 段）` });
+    return;
+  }
+  // ② 未占用 → 由课程时间生成占用段（无大节/无钟点 → 无法登记）
+  const segs = occupancyOf(course);
+  if (!segs.length) {
+    showToast(false, `「${course.name}」没有可解析的上课时间，无法设为占用`);
+    return;
+  }
+  const taken = new Set(session.manualEvents.map(e => occupancyKey(e)));
+  const fresh = segs.filter(d => !taken.has(occupancyKey({ sourceKey: key, day: d.day, begin: d.begin, end: d.end, week: d.week })));
+  if (!fresh.length) {
+    showToast(false, '该课时间已被占用');
+    return;
+  }
+  // ③ id 单调防撞：Date.now() 起步，已存在（含本次新生成）则 ++——同 ms 连点/多段不撞
+  const used = new Set(session.manualEvents.map(e => String(e.id)));
+  const nextId = (): number => {
+    let id = Date.now();
+    while (used.has(String(id))) id++;
+    used.add(String(id));
+    return id;
+  };
+  const pushed: ManualEvent[] = fresh.map(d => {
+    const id = nextId();
+    return { id, name: course.name, code: 'manual-' + id, seq: '0', day: d.day, begin: d.begin, end: d.end, week: d.week, time: '', manual: true, credits: 0, sourceKey: key };
+  });
+  session.manualEvents = session.manualEvents.concat(pushed);
+  try {
+    await store.set(K.manualEvents, JSON.parse(JSON.stringify(session.manualEvents)));
+  } catch (e) {
+    // 保存失败：回滚刚 push 的条目（不留「界面上有、重启就丢」的假占用）
+    const ids = new Set(pushed.map(p => String(p.id)));
+    session.manualEvents = session.manualEvents.filter(e => !ids.has(String(e.id)));
+    showXkResult({ ok: false, msg: '占用保存失败（重启后将丢失）：' + ((e as Error).message || String(e)) });
+    return;
+  }
+  if (fresh.length === 1) {
+    const d = fresh[0]!;
+    const wk = d.week && d.week !== '全周' ? '（' + d.week + '）' : '';
+    showToast(true, `已设为占用：「${course.name}」· 周${'一二三四五六日'[d.day - 1]} ${slotDisplayName(d.when)} ${d.begin}–${d.end}${wk}`);
+  } else {
+    showToast(true, `已设为占用：「${course.name}」· 共 ${fresh.length} 段`);
+  }
+}
+
 export async function removeManualEvent(id: number): Promise<void> {
   const idx = session.manualEvents.findIndex(e => String(e.id) === String(id));
   if (idx < 0) return;
@@ -313,6 +377,20 @@ export async function removeManualEvent(id: number): Promise<void> {
     return;
   }
   showXkResult({ ok: true, msg: '已删除「' + name + '」' });
+}
+
+// ─── 优先记忆（按课班「我符合优先」）──────────────────────────
+
+/** 切换某课班「我符合优先」：先写内存（UI 立即响应），再深拷贝持久化。
+ *  只改概率展示口径，不参与选课提交；保存失败保留内存态并提示（重启后丢失，
+ *  与 manualEvents 同款：不做静默回滚，避免开关在用户手里跳回去）。 */
+export async function setPriorityMine(key: string, on: boolean): Promise<void> {
+  session.priorityMine = { ...session.priorityMine, [key]: on };
+  try {
+    await store.set(K.priorityMine, JSON.parse(JSON.stringify(session.priorityMine)));
+  } catch (e) {
+    showXkResult({ ok: false, msg: '优先标记保存失败（重启后将丢失）：' + ((e as Error).message || String(e)) });
+  }
 }
 
 export async function fetchDetail(teacherId: string, code: string): Promise<Record<string, string> | null> {

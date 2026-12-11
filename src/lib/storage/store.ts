@@ -51,6 +51,8 @@ export const K = {
   sem: 'sem',
   staticData: 'staticData',
   manualEvents: 'manualEvents',
+  /** 按课班记忆「我符合优先」（record<keyOf, boolean>；只切概率展示口径，不参与提交） */
+  priorityMine: 'priorityMine',
   drafts: 'drafts',
   zyCache: 'zyCache',
   knote: 'knote',

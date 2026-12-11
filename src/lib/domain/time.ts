@@ -1,6 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
 // NextTHUxk — 时间解析与课表几何（纯函数，无 DOM/无存储）
 // ═══════════════════════════════════════════════════════════════
+import type { Course, Flag } from './types';
+import { isSportsCourse } from './flags';
 
 export interface Slot {
   day: string; // 周一…周日
@@ -263,9 +265,32 @@ export interface TimeSpan {
   occ: WeekOcc;
 }
 
+// ─── 大节结束时间（学分启发式：第二大节 / 第六大节）─────────────
+// 清华第二大节含 3 个小节（3/4/5 节，09:50–12:15）、第六大节含 3 个小节（12/13/14 节，
+// 19:20–21:45）。常见课程 2cr 只占 2 个小节（4cr 多为 2+2），故 2/4 学分在两处收短：
+//   第二大节 → 11:25（第 4 小节末，PV_END[4]）、第六大节 → 20:55（第 13 小节末，PV_END[13]）。
+// 例外：1cr 体育课实际也排 2 个小节（如体育(1)），视作 2cr 同样收短；NOT_SPORTS_NAME
+//   （航空体育/书院专项体育/体育概论等）与非体育 1cr 不适用。
+// 3/5 学分保持长区间：5cr 是 2+3，「本段究竟是 2 还是 3 小节」无法从学分判定。
+// 学分未知（undefined / 0 / ≥6）同样保持长区间——保守选择，避免把「学分未知」
+// 当成「只有 2 小节」而漏报冲突。begin 与 when（大节名）一律不变，显示逻辑不受影响。
+const CREDIT_SHORT_END: Record<number, number> = {
+  2: pvToMin(PV_END[4]!), // 11:25
+  6: pvToMin(PV_END[13]!), // 20:55
+};
+
+/** 大节号(1-6) × 是否按 2 小节排 → 该大节结束分钟；仅 2/6 大节的 2 小节课程收短，其余走 SLOT_RANGE 长区间 */
+function slotEndOf(bigSlot: number, twoPeriod: boolean): number {
+  const r = SLOT_RANGE[bigSlot - 1];
+  const longEnd = r ? r[1]! : 0;
+  if (!twoPeriod) return longEnd;
+  return CREDIT_SHORT_END[bigSlot] ?? longEnd;
+}
+
 /** 大节/钟点 → 时段占用（semantics 与旧 detectConflicts 一致）
  *  本校课走「大节」解析；无大节（外校课）时兜底解析选课文字说明里的真实钟点，
- *  使外校课与自定义占用一样真正参与冲突检测与课表预览。 */
+ *  使外校课与自定义占用一样真正参与冲突检测与课表预览。
+ *  大节结束时间按学分启发式（见 slotEndOf；1cr 体育视作 2cr）。 */
 export function spansOf(
   c: {
     time?: string;
@@ -275,19 +300,32 @@ export function spansOf(
     day?: number;
     begin?: string;
     end?: string;
+    week?: string;
+    credits?: number;
+    name?: string;
+    attr?: string;
+    typeLabel?: string;
+    typeCode?: string;
+    department?: string;
+    /** 入稿类型（DraftCourse 恒有）：草稿快照没有 attr/typeLabel，1cr 体育靠它兜底 */
+    baseFlag?: Flag;
   },
   pvToMinFn = pvToMin,
 ): TimeSpan[] {
   const out: TimeSpan[] = [];
   if (c.manual && c.begin && c.end && Number(c.day) >= 1 && pvToMinFn(c.begin) < pvToMinFn(c.end)) {
-    out.push({ dayN: Number(c.day), begin: pvToMinFn(c.begin), end: pvToMinFn(c.end), when: c.begin + '-' + c.end, week: '', occ: 'all' });
+    const week = c.week || '';
+    out.push({ dayN: Number(c.day), begin: pvToMinFn(c.begin), end: pvToMinFn(c.end), when: c.begin + '-' + c.end, week, occ: weeksOf(week) });
     return out;
   }
+  // 2/4 学分按 2 小节排；1cr 体育课同样 2 小节（1cr 非体育/非体育名保持长区间）。
+  // 草稿快照无 attr/typeLabel，baseFlag='ty' 兜底：活跃草稿预览的课块也收短（不走 isSportsCourse）。
+  const twoPeriod = c.credits === 2 || c.credits === 4 || (c.credits === 1 && (isSportsCourse(c as Course) || c.baseFlag === 'ty'));
   for (const { day, slot, week } of parseTimeSlots(c.time || '')) {
     const d = DAY_NAMES.indexOf(day) + 1;
     const s = SLOT_NAMES.indexOf(slot) + 1;
     const r = SLOT_RANGE[s - 1];
-    if (d && r) out.push({ dayN: d, begin: r[0]!, end: r[1]!, when: slot, week, occ: weeksOf(week) });
+    if (d && r) out.push({ dayN: d, begin: r[0]!, end: slotEndOf(s, twoPeriod), when: slot, week, occ: weeksOf(week) });
   }
   if (!out.length) {
     for (const { day, begin, end, tag } of clockRangesOf(c.note || c.xkTextNote || '', c.time || '')) {

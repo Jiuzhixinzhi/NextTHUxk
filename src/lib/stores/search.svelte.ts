@@ -10,10 +10,11 @@ import { K, store } from '../storage/store';
 import { serverSearch, serverSearchStorm, isCodeLike, type SearchOpts } from '../api/search';
 import type { Course, ServerSearchResult } from '../domain/types';
 import { isSportsCourse } from '../domain/flags';
-import { normTeacher, teacherHit } from '../domain/match';
+import { markRows } from '../domain/marks';
+import { findJumpTarget } from '../domain/jump';
 import { conflictsWithPreview } from '../domain/conflict';
 import { mergeRows, previewConflictSpans, session } from './session.svelte.ts';
-import { onLaunchDone, withForeground } from './bus.svelte.ts';
+import { onLaunchDone, onSelectedChanged, withForeground } from './bus.svelte.ts';
 
 export const search = $state({
   q: '',
@@ -50,6 +51,8 @@ export const search = $state({
   jumpCode: '',
   jumpSeq: '',
   jumpTeacher: '',
+  /** 跳转代数：每次 jumpTo++，在途的 highlightJumpTarget 据此作废（不得清新意图/写旧命中） */
+  jumpNonce: 0,
   lastHit: { code: '', seq: '' },
   scrollSeq: 0,
   loadAllNonce: 0,
@@ -79,6 +82,15 @@ export function hasText(): boolean {
 // 启动完成 → 浏览模式（无关键词）自动发起首查（旧版 launch 尾 filterCourses 语义）
 onLaunchDone(() => {
   if (search.chip === 'all' && !search.q.trim()) scheduleServerQuery(true);
+});
+
+// 已选/候补变更 → 重标展示行（含浏览页快照）：列表渲染的是 search.rows 副本，
+// 旧版只在服务端查询落地时重标，退课后没人重跑 → 卡片仍显示「已选」。模块顶层
+// 注册一次即可（每次查询重复注册会叠出多个钩子）。applyMarks 只写标记、不 emit。
+onSelectedChanged(() => {
+  if (search.rows) applyMarks(search.rows);
+  const rb = search.browseRestore;
+  if (rb?.rows) applyMarks(rb.rows);
 });
 
 export function buildSearchOpts(): SearchOpts {
@@ -368,11 +380,7 @@ function applyServerRows(res: ServerSearchResult): Course[] {
 function applyMarks(rows: Course[]): void {
   const selKeys = new Set(session.allCourses.filter(c => c.selected).map(c => keyOf(c.code, c.seq)));
   const candKeys = new Set(session.candidateCourses.map(c => keyOf(c.code, c.seq)));
-  rows.forEach(r => {
-    const k = keyOf(r.code, r.seq);
-    r.selected = selKeys.has(k);
-    r.isCandidate = candKeys.has(k);
-  });
+  markRows(rows, selKeys, candKeys);
 }
 
 function toCtx() {
@@ -506,6 +514,10 @@ export function jumpTo(code: string, seq: string, teacher?: string): void {
   for (const k of Object.keys(search.local)) search.local[k as keyof typeof search.local] = '';
   search.uiPage = 1;
   search.q = code;
+  // 新跳转作废在途定位调用，且不继承旧高亮（旧版全局可变意图 + 无条件清码，
+  // 两次连点会互清 intent：新查询回来 jumpCode 已空 → 永不定位、停在上一次课班）
+  search.jumpNonce++;
+  search.lastHit = { code: '', seq: '' };
   search.jumpCode = code;
   search.jumpSeq = seq || '0';
   search.jumpTeacher = teacher || '';
@@ -515,53 +527,48 @@ export function jumpTo(code: string, seq: string, teacher?: string): void {
 }
 
 export async function highlightJumpTarget(): Promise<void> {
+  const nonce = search.jumpNonce; // 本次意图代数：每个 await 后据此判废
   const code = search.jumpCode;
   if (!code) return;
-  const seq = normSeq(search.jumpSeq || '0');
-  const codeGrain = !search.jumpSeq || seq === '0';
-  const teacher = normTeacher(search.jumpTeacher);
+  const seq = search.jumpSeq;
+  const teacher = search.jumpTeacher;
   let rows = search.rows || [];
-  const findTiered = (): { idx: number; row: Course | null } => {
+  // 分层匹配在 domain/jump.findJumpTarget（纯函数、可测）：rows 须先按 q 过滤
+  const targeted = () => {
     const q = search.q.toLowerCase();
     const src = q ? rows.filter(c => entryMatchesQ(c, q)) : rows;
-    const sameCode = src.filter(r => String(r.code) === String(code));
-    let row: Course | null = null;
-    if (codeGrain) {
-      // 课号粒度（培养方案 seq='0'）：该课任一课序即达（教师给定时优先教师命中）
-      row = (teacher ? sameCode.find(r => teacherHit(r, teacher)) : undefined) || sameCode[0] || null;
-    } else {
-      // ① 课号+课序+教师 全信号
-      row = sameCode.find(r => normSeq(r.seq || '0') === seq && teacherHit(r, teacher)) || null;
-      // ② 课号+教师：唯一直认；同师多课须课序在师内判得出，判不出不冒认
-      if (!row && teacher) {
-        const hits = sameCode.filter(r => teacherHit(r, teacher));
-        if (hits.length === 1) row = hits[0]!;
-        else if (hits.length > 1) row = hits.find(r => normSeq(r.seq || '0') === seq) || null;
-      }
-      // ③ 课号+课序（旧行为兜底）
-      if (!row) row = sameCode.find(r => normSeq(r.seq || '0') === seq) || null;
-    }
-    return row ? { idx: src.indexOf(row), row } : { idx: -1, row: null };
+    return findJumpTarget(src, { code, seq, teacher });
   };
-  let hit = findTiered();
-  if (hit.idx < 0 && search.incomplete && search.totalPages >= 2 && search.totalPages <= 25 && !search.loadingAll) {
-    console.log(TAG, '跳转目标未落在已探测页，自动补齐全量（共', search.totalRows, '行 /', search.totalPages, '页）:', code + '_' + seq);
+  let hit = targeted();
+  if (!hit && search.incomplete && search.totalPages >= 2 && search.totalPages <= 25 && !search.loadingAll) {
+    console.log(TAG, '跳转目标未落在已探测页，自动补齐全量（共', search.totalRows, '行 /', search.totalPages, '页）:', code + '_' + normSeq(seq || '0'));
     const sigAt = serverSig();
     try {
       const opts = Object.assign({}, search.optsSnapshot || buildSearchOpts(), { forceAll: true });
       const res = await withForeground(() => serverSearchStorm(toCtx(), opts));
+      // 补爬期间又发生跳转：旧意图作废，不动 rows / lastHit / 新意图
+      if (search.jumpNonce !== nonce) return;
+      // 查询条件变了：旧结果不可认，意图保留给下一次查询的定位
       if (serverSig() !== sigAt) return;
       applyServerRows(res);
       search.incomplete = false;
       rows = search.rows || [];
-      hit = findTiered();
+      hit = targeted();
     } catch {
       /* fail-soft */
     }
   }
+  if (search.jumpNonce !== nonce) return;
+  // 本次跳转落定：清意图（含 jumpSeq——旧版从不复位，留下陈旧课序）
   search.jumpCode = '';
+  search.jumpSeq = '';
   search.jumpTeacher = '';
-  if (hit.idx < 0 || !hit.row) return; // 诚实缺省：判不出不高亮，绝不冒认同名第一门
+  if (!hit) {
+    // 诚实缺省：判不出不高亮，并清 lastHit 让列表回顶（否则停在上一次的课班）
+    search.lastHit = { code: '', seq: '' };
+    search.scrollSeq++;
+    return;
+  }
   search.uiPage = Math.floor(hit.idx / PAGE_SIZE) + 1;
   // lastHit 存行原始 seq：高亮选择器按 data-seq={c.seq} 原样匹配（归一化 '1' 会失配 '01'）
   search.lastHit = { code, seq: hit.row.seq || '0' };

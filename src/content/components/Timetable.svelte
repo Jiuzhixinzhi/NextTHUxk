@@ -6,7 +6,7 @@
   import { retrySelBackfill } from '../../lib/stores/launch.svelte.ts';
   import { jumpTo } from '../../lib/stores/search.svelte.ts';
   import { layoutPreview, axisHours, dayNames, type PreviewBlock } from '../../lib/domain/timetable-layout';
-  import { calcProb, probBg } from '../../lib/domain/probability';
+  import { calcProb, priProb, probBg } from '../../lib/domain/probability';
   import { draftCourseFromSelected } from '../../lib/domain/draft';
   import { typeCodeToFlag } from '../../lib/domain/flags';
   import { hm, ORIGIN_COLORS } from '../../lib/domain/time';
@@ -18,7 +18,11 @@
 
   const layout = $derived.by(() => {
     // 占用块与课程同池渲染（重叠自动分道）；previewRows 保持纯课程行（草稿/已选按 index 移除依赖）
-    const rows: (Course | ManualEvent)[] = (previewRows as (Course | ManualEvent)[]).concat(session.manualEvents);
+    // 预览里已有来源课班时不再画它的影子占用：同位置双画会互相覆盖，且删除交互会撞车
+    const previewKeys = new Set(previewRows.map((r) => keyOf(r.code, r.seq)));
+    const rows: (Course | ManualEvent)[] = (previewRows as (Course | ManualEvent)[]).concat(
+      session.manualEvents.filter((e) => !e.sourceKey || !previewKeys.has(e.sourceKey)),
+    );
     return layoutPreview(rows, (c) => {
       const manual = (c as ManualEvent).manual === true;
       if (manual) return { color: '#8b5cf6', probLabel: '自定义', bg: 'rgba(139,92,246,.14)' };
@@ -26,7 +30,13 @@
       const isSelectedView = draftStore.preview.kind === 'selected';
       const poolRow = session.allCourses.find((x) => keyOf(x.code, x.seq) === keyOf(cc.code, cc.seq));
       let prob: { color: string; label: string; bg: string } | null = null;
-      if (!session.isQueuePhase) {
+      // 「我符合优先」：按课班记忆的开关 → 课表块概率跟卡片走（已选/草稿两视图同口径；
+      // 优先档取池行的 (N) 前缀，池行没有优先通道时维持 calcProb）
+      const pri = !session.isQueuePhase && session.priorityMine[keyOf(cc.code, cc.seq)] && poolRow ? priProb(poolRow) : null;
+      if (pri) {
+        prob = { color: pri.color, label: pri.percentLabel || pri.label, bg: probBg(pri.color) };
+      }
+      if (!prob && !session.isQueuePhase) {
         if (isSelectedView && cc.zy) {
           const p = calcProb(cc, typeCodeToFlag(cc.typeCode), cc.zy);
           if (p.prob >= 0) prob = { color: p.color, label: p.percentLabel || p.label, bg: probBg(p.color) };
@@ -277,7 +287,7 @@
         <span class="nx-manual-list-label">自定义占用</span>
         {#each session.manualEvents as e (e.id)}
           <button type="button" class="nx-manual-chip" title="删除此占用" onclick={() => void removeManualEvent(e.id)}>
-            {e.name}{e.begin ? ' · 周' + '一二三四五六日'[Number(e.day) - 1] + ' ' + e.begin + '-' + e.end : ''}　✕
+            {e.name}{e.begin ? ' · 周' + '一二三四五六日'[Number(e.day) - 1] + ' ' + e.begin + '-' + e.end : ''}{e.week && e.week !== '全周' ? '(' + e.week + ')' : ''}　✕
           </button>
         {/each}
       </div>

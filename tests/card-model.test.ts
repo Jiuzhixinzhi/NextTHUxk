@@ -110,6 +110,122 @@ describe('courseCardModel · 中签链与涨跌', () => {
   });
 });
 
+describe('courseCardModel · 同课班池行借数（展示行无志愿数据）', () => {
+  // 展示行 = 搜索页行（只有裸容量）；池行 = 按池定向补拉过志愿统计的同课班行
+  const searchRow = () => course({ code: 'A', seq: '01' });
+  // 单值志愿串由 parseVolArr 右对齐到 3 志愿（'10' → [0,0,10]），故取 3 志愿：报名 10 / 可争位 5 → 50%
+  const poolRow = () => course({ code: 'A', seq: '1', volCapacity: 5, volOptional: '10' });
+
+  it('展示行无志愿数据 + 池行有 → 概率字段按池行取数（课表同源）', () => {
+    const m = courseCardModel(input(searchRow(), { allCourses: [poolRow()], selFlag: 'rx' as Flag, selZy: 3 }));
+    expect(m.cascade).toMatchObject({ pool: 5, peers: 10, seats: 5, hasVol: true });
+    expect(m.meta.percentLabel).toBe('50%');
+    expect(m.chain.find((n) => n.active)).toMatchObject({ label: '任3', pct: '50%', ratio: '10/5' });
+    expect(m.capText!.text).toBe('10/5');
+  });
+
+  it('展示行自带志愿数据 → 一律用展示行，不被池行覆盖', () => {
+    // 展示行 4/10（可争位 10、报名 4）；池行 8/4（可争位 4、报名 8）——数值刻意不同
+    const own = course({ code: 'A', seq: '01', volCapacity: 10, volRequired: '4,0,0' });
+    const pool = course({ code: 'A', seq: '1', volCapacity: 4, volRequired: '8,0,0' });
+    const m = courseCardModel(input(own, { allCourses: [pool], selFlag: 'bx' as Flag, selZy: 1 }));
+    expect(m.cascade).toMatchObject({ pool: 10, peers: 4, seats: 10 });
+    expect(m.meta.percentLabel).toBe('100%');
+    expect(m.chain.find((n) => n.active)).toMatchObject({ label: '必1', pct: '100%', ratio: '4/10' });
+    expect(m.capText!.text).toBe('4/10');
+  });
+
+  it('无池行 → 仍为「无数据」，每格 ratio 也填满', () => {
+    const m = courseCardModel(input(searchRow(), { allCourses: [], selFlag: 'rx' as Flag, selZy: 1 }));
+    expect(m.cascade).toBeNull();
+    expect(m.meta.label).toBe('无数据');
+    expect(m.chain.length).toBe(9);
+    expect(m.chain.every((n) => !!n.ratio)).toBe(true);
+    expect(m.chain.find((n) => n.active)).toMatchObject({ pct: '无数据', ratio: '无数据' });
+  });
+});
+
+describe('courseCardModel · 已选展示行借池行志愿号/类型码（用户实测报：法语（第二外国语））', () => {
+  // 展示行 = 搜索行经 applyMarks 打上已选标记：只写 selected，zy/typeCode 仍是空
+  const markedRow = (v: Record<string, unknown> = {}) => course({ code: 'A', seq: '01', selected: true, zy: 0, typeCode: '', ...v });
+  // 池行 = 权威数据源（assignZy 写入 zy/typeCode）
+  const poolRow = (v: Record<string, unknown> = {}) =>
+    course({ code: 'A', seq: '1', selected: true, zy: 1, typeCode: '007', typeLabel: '任选', volCapacity: 5, volOptional: '10,5,0', ...v });
+
+  it('展示行 zy=0/typeCode 空 + 池行 zy=1/007 → 志愿号与类型码按池行，1 志愿格高亮', () => {
+    const m = courseCardModel(input(markedRow(), { allCourses: [poolRow()], selFlag: 'bx' as Flag, selZy: 2 }));
+    expect(m.curZy).toBe(1);
+    expect(m.curFlag).toBe('rx');
+    expect(m.selZyDisp).toBe(1);
+    expect(m.miniNum).toMatchObject({ text: '第1志愿', title: '任选' });
+    const active = m.chain.filter((n) => n.active);
+    expect(active).toHaveLength(1);
+    expect(active[0]).toMatchObject({ flag: 'rx', zy: 1, label: '任1' });
+    expect(m.meta.percentLabel).toBe('50%');
+  });
+
+  it('展示行 zy=0 + 池行 zy=2 → 高亮 2 志愿（操作行与链不分裂）', () => {
+    const m = courseCardModel(input(markedRow(), { allCourses: [poolRow({ zy: 2 })], selFlag: 'bx' as Flag, selZy: 3 }));
+    expect(m.curZy).toBe(2);
+    expect(m.curFlag).toBe('rx');
+    expect(m.selZyDisp).toBe(2);
+    expect(m.miniNum).toMatchObject({ text: '第2志愿', title: '任选' });
+    expect(m.chain.find((n) => n.active)).toMatchObject({ flag: 'rx', zy: 2, label: '任2' });
+  });
+
+  it('展示行 zy=0 且无池行 → 志愿号未知：不兜底 3 志愿，链无高亮、概率无数据', () => {
+    const m = courseCardModel(input(markedRow(), { allCourses: [], selFlag: 'bx' as Flag, selZy: 3 }));
+    expect(m.curZy).toBe(0);
+    expect(m.selZyDisp).toBe(0);
+    expect(m.chain.length).toBe(9);
+    expect(m.chain.some((n) => n.active)).toBe(false);
+    expect(m.meta.label).toBe('无数据');
+    expect(m.cascade).toBeNull();
+  });
+
+  it('已选展示行 zy=0 且池行 zy=0 → 仍为未知（不自造 3 志愿）', () => {
+    const m = courseCardModel(input(markedRow(), { allCourses: [poolRow({ zy: 0, typeCode: '' })] }));
+    expect(m.curZy).toBe(0);
+    expect(m.selZyDisp).toBe(0);
+    expect(m.chain.some((n) => n.active)).toBe(false);
+  });
+});
+
+describe('courseCardModel · 任选优先档（我符合优先）', () => {
+  // 法语（第二外国语）同款量级：优先 19 人、本批池 28 席 → 优先通道 100%；
+  // 普通 1 志愿 31 人争 28-19=9 席 → 29%
+  const priCourse = (v: Record<string, unknown> = {}) =>
+    course({ code: 'A', seq: '01', volOptional: '(19)31,10,8', volCapacity: 28, ...v });
+
+  it('勾上「我符合优先」→ meta 切优先档、priStat 带人数、链里有优先格', () => {
+    const m = courseCardModel(input(priCourse(), { selFlag: 'rx' as Flag, selZy: 1, priorityMine: true }));
+    expect(m.priStat).toMatchObject({ count: 19 });
+    expect(m.priStat!.prob.percentLabel).toBe('100%');
+    expect(m.meta).toMatchObject({ percentLabel: '100%', flagLabel: '任选', zy: 1 });
+    const pri = m.chain.find((n) => n.pri);
+    expect(pri).toMatchObject({ label: '优先', pct: '100%', zy: 0, flag: 'rx' });
+    expect(m.chain).toHaveLength(10); // 9 常规格 + 优先独立格
+  });
+
+  it('不勾 → meta 回到普通 1 志愿（优先人数已从席位里扣掉）', () => {
+    const m = courseCardModel(input(priCourse(), { selFlag: 'rx' as Flag, selZy: 1, priorityMine: false }));
+    expect(m.meta.percentLabel).toBe('29%');
+    expect(m.meta.ratioLabel).toBe('31/9');
+    expect(m.priStat).not.toBeNull(); // 开关仍在（优先格始终展示系统给的优先人数）
+  });
+
+  it('无优先档 → priStat null、链无优先格，勾不勾 meta 都一样', () => {
+    const plain = () => course({ code: 'A', seq: '01', volOptional: '31,10,8', volCapacity: 28 });
+    const off = courseCardModel(input(plain(), { selFlag: 'rx' as Flag, selZy: 1 }));
+    const on = courseCardModel(input(plain(), { selFlag: 'rx' as Flag, selZy: 1, priorityMine: true }));
+    expect(on.priStat).toBeNull();
+    expect(on.meta.percentLabel).toBe(off.meta.percentLabel);
+    expect(on.meta).toEqual(off.meta);
+    expect(on.chain.some((n) => n.pri)).toBe(false);
+    expect(on.chain).toHaveLength(9);
+  });
+});
+
 describe('courseCardModel · 折叠行数字', () => {
   it('已选：显志愿档，缺档回退类型名', () => {
     const m = courseCardModel(input(course({ selected: true, zy: 2, typeLabel: '必修' })));

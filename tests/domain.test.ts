@@ -157,6 +157,79 @@ describe('spansOf（manual 自由钟点）', () => {
   });
 });
 
+describe('spansOf（第二大节/第六大节按学分推断结束时间）', () => {
+  const spanOf = (time: string, credits?: number) => {
+    const s = spansOf({ time, credits });
+    expect(s).toHaveLength(1);
+    return s[0]!;
+  };
+
+  it('第二大节：2/4 学分 11:25 结束；3/5 与未知学分保持 12:15', () => {
+    for (const credits of [2, 4]) {
+      expect(spanOf('1-2(1-16周)', credits)).toMatchObject({ begin: pvToMin('09:50'), end: pvToMin('11:25'), when: '3-4节' });
+    }
+    for (const credits of [3, 5, undefined, 0, 1, 6] as (number | undefined)[]) {
+      expect(spanOf('1-2(1-16周)', credits)).toMatchObject({ begin: pvToMin('09:50'), end: pvToMin('12:15'), when: '3-4节' });
+    }
+  });
+
+  it('第六大节：2/4 学分 20:55 结束；3/5 与未知学分保持 21:45', () => {
+    for (const credits of [2, 4]) {
+      expect(spanOf('1-6(1-16周)', credits)).toMatchObject({ begin: pvToMin('19:20'), end: pvToMin('20:55'), when: '11-12节' });
+    }
+    for (const credits of [3, 5, undefined, 0, 1, 6] as (number | undefined)[]) {
+      expect(spanOf('1-6(1-16周)', credits)).toMatchObject({ begin: pvToMin('19:20'), end: pvToMin('21:45'), when: '11-12节' });
+    }
+  });
+
+  it('非 2/6 大节不受学分影响（1-3 = 5-6 节 13:30-15:05）', () => {
+    for (const credits of [2, 4, 3, 5, undefined] as (number | undefined)[]) {
+      expect(spanOf('1-3(1-16周)', credits)).toMatchObject({ begin: pvToMin('13:30'), end: pvToMin('15:05'), when: '5-6节' });
+    }
+  });
+
+  it('1cr 体育视作 2cr（两小节）：大节2 11:25、大节6 20:55', () => {
+    const s1 = spansOf({ time: '1-2(1-16周)', credits: 1, name: '体育(1)', attr: '体育' });
+    expect(s1).toHaveLength(1);
+    expect(s1[0]).toMatchObject({ begin: pvToMin('09:50'), end: pvToMin('11:25'), when: '3-4节' });
+    const s2 = spansOf({ time: '1-6(1-16周)', credits: 1, name: '体育(1)', attr: '体育' });
+    expect(s2[0]).toMatchObject({ begin: pvToMin('19:20'), end: pvToMin('20:55'), when: '11-12节' });
+  });
+
+  it('1cr 非体育 / NOT_SPORTS_NAME 保持长区间（12:15 / 21:45）', () => {
+    for (const [name, attr] of [['讲座', '任选'], ['航空体育', '体育']] as [string, string][]) {
+      expect(spansOf({ time: '1-2(1-16周)', credits: 1, name, attr })[0]).toMatchObject({ begin: pvToMin('09:50'), end: pvToMin('12:15') });
+      expect(spansOf({ time: '1-6(1-16周)', credits: 1, name, attr })[0]).toMatchObject({ begin: pvToMin('19:20'), end: pvToMin('21:45') });
+    }
+  });
+
+  it('草稿快照无 attr/typeLabel：baseFlag=ty 兜底收短（11:25 / 20:55），非体育草稿行仍 12:15', () => {
+    // DraftCourse 只有 baseFlag：isSportsCourse 判 false，靠 baseFlag='ty' 触发「1cr 体育视作 2cr」。
+    // 活跃草稿预览的课块正是走 spansOf，缺这一条会退回 09:50–12:15 / 19:20–21:45（与正式课表不一致）。
+    expect(spansOf({ time: '1-2(1-16周)', credits: 1, name: '体育(1)', baseFlag: 'ty' })[0]).toMatchObject({
+      begin: pvToMin('09:50'),
+      end: pvToMin('11:25'),
+    });
+    expect(spansOf({ time: '1-6(1-16周)', credits: 1, name: '游泳', baseFlag: 'ty' })[0]).toMatchObject({
+      begin: pvToMin('19:20'),
+      end: pvToMin('20:55'),
+    });
+    // 对照：非体育 1cr 草稿行不受 baseFlag 影响，保持长区间
+    expect(spansOf({ time: '1-2(1-16周)', credits: 1, name: '讲座', baseFlag: 'bx' })[0]).toMatchObject({
+      begin: pvToMin('09:50'),
+      end: pvToMin('12:15'),
+    });
+  });
+
+  it('冲突语义：2 学分第二大节不再与 11:30-12:00 占用冲突，3 学分仍冲突', () => {
+    const ev = { code: 'm1', seq: '0', name: '占用', day: 1, begin: '11:30', end: '12:00', manual: true as const, time: '', credits: 0 };
+    const c2 = { code: '1', seq: '01', name: '2学分', time: '1-2(1-16周)', credits: 2 };
+    const c3 = { code: '2', seq: '01', name: '3学分', time: '1-2(1-16周)', credits: 3 };
+    expect(detectConflicts([c2, ev] as never, [])).toHaveLength(0);
+    expect(detectConflicts([c3, ev] as never, [])).toHaveLength(1);
+  });
+});
+
 describe('周次占用（1-8 周与 9-16 周本不冲突）', () => {
   const occCmp = (a: string, b: string) => weeksOverlap(weeksOf(a), weeksOf(b));
 
@@ -252,6 +325,18 @@ describe('概率模型', () => {
     expect([...parseVolArr('(1)2,4,5')!]).toEqual([2, 4, 5]);
     expect([...parseVolArr('(2)')!]).toEqual([0, 0, 0]);
     expect(parseVolArr('')).toBeNull();
+  });
+
+  it('parseVolArr 全角括号/首尾空白归一（优先串诊断）', () => {
+    // 用户报法语（第二外国语）卡没有优先格：教务原始串可能是全角括号 （19） 形态
+    const full = parseVolArr('（19）31,10,8');
+    expect([...full!]).toEqual([31, 10, 8]);
+    expect((full as unknown as { priority: number }).priority).toBe(19);
+    const spaced = parseVolArr(' (19) 31,10,8 ');
+    expect([...spaced!]).toEqual([31, 10, 8]);
+    expect((spaced as unknown as { priority: number }).priority).toBe(19);
+    expect([...parseVolArr('(2)')!]).toEqual([0, 0, 0]);
+    expect((parseVolArr('(2)') as unknown as { priority: number }).priority).toBe(2);
   });
 
   it('必修第3志愿级联：前优先级者先得', () => {

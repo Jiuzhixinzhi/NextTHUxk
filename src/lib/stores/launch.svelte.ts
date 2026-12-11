@@ -87,6 +87,13 @@ export async function launch(): Promise<void> {
     const SEM0 = session.SEM;
     await cleanupLegacyKeys();
     session.manualEvents = await store.getArray<ManualEvent>(K.manualEvents);
+    // 「我符合优先」按课班记忆：对象而非数组（getArray 不适用）；缺失/坏形态一律回落 {}
+    try {
+      const pm = await store.get<Record<string, boolean>>(K.priorityMine);
+      session.priorityMine = pm && typeof pm === 'object' && !Array.isArray(pm) ? pm : {};
+    } catch {
+      session.priorityMine = {};
+    }
     let sd: { ver: number; plan: PlanCourse[] } | null = (await store.get<{ ver: number; plan: PlanCourse[] }>(K.staticData)) || null;
     if (sd && sd.ver !== DATA_VER) {
       console.log(TAG, 'data version mismatch, clearing cache');

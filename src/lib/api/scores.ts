@@ -85,7 +85,8 @@ export function attachScores(list: Course[]): { matched: number; total: number }
         if (keys && keys.length === 1) e = S.map[keys[0]!];
       }
       if (e) {
-        c._scoreRef = { avg: e.a, count: e.n };
+        // f 复制一份：缓存 map 是共享状态，组件读到的引用不得反向污染缓存
+        c._scoreRef = { avg: e.a, count: e.n, f: e.f ? [...e.f] : undefined };
         matched++;
       } else if (c._scoreRef) {
         delete c._scoreRef;

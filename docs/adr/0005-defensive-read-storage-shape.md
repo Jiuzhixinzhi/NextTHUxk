@@ -21,4 +21,5 @@
 ## 后果
 
 - 已登记先例：`zyCache` 裸 map → `{sem, map}`（不递增 DATA_VER；`zyCacheHydrate(sem)` 异学期/异形态即弃）。
+- 已登记先例（2026-12-11）：`manualEvents` 可选 `week`/`sourceKey`（缺省全周/无来源；旧数据防御读，首写覆写）。
 - 评审口径：此后「形状变更未递增 DATA_VER」不再默认是缺陷，需对照上述三条；条款本身不变更硬性规则 1 的主体要求。

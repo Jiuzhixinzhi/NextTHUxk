@@ -15,16 +15,22 @@
   const conflictSpans = $derived.by(() => previewConflictSpans());
 
   let listEl: HTMLDivElement;
+  let scrollEl: HTMLDivElement;
   let consumedSeq = 0;
 
   $effect(() => {
     const seq = st.scrollSeq;
     if (!seq || seq === consumedSeq) return;
     consumedSeq = seq;
-    const el = listEl;
-    if (!el) return;
     const code = st.lastHit.code;
     const sq = st.lastHit.seq;
+    // 未命中跳转目标（lastHit 清空）：列表回顶，不继承上一次命中课班的滚动位置
+    if (!code) {
+      if (scrollEl) scrollEl.scrollTop = 0;
+      return;
+    }
+    const el = listEl;
+    if (!el) return;
     // 跳转定位前强制展开目标卡，避免高亮落在折叠行上
     setCardsExpand([keyOf(code, sq)], true);
     const t = el.querySelector<HTMLElement>(`.nx-card-holder[data-code="${code}"][data-seq="${sq}"]`);
@@ -71,7 +77,7 @@
   }
 </script>
 
-<div class="flex-1 min-h-0 overflow-y-auto" style="padding:4px 16px 40px;">
+<div class="flex-1 min-h-0 overflow-y-auto" bind:this={scrollEl} style="padding:4px 16px 40px;">
   {#if st.chip === 'plan'}
     <PlanView />
   {:else if st.searching && !st.rows}
