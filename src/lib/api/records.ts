@@ -10,8 +10,62 @@ import { pickDecoded, pickDecodedWithSource } from '../net/decode';
 import { gbkPercentEncode } from '../net/gbk';
 import { isSportsCourse } from '../domain/flags';
 import { creditsOf } from '../domain/credits';
+import { parseZyCellText, scanZyCells, unrecognizedZyCellTexts } from '../domain/zy';
 
 // ─── 已选课程 ─────────────────────────────────────────────────
+
+/** gridData 补充信息（keyOf → 本项）：志愿档与类型码（缺则空串） */
+export interface SelectedZyInfo {
+  zy: number;
+  typeCode: string;
+  typeLabel: string;
+}
+
+/** 未识别志愿格的只读诊断：每串只报一次（拿到真机原始文案再决定解析形态，不猜） */
+const zyCellWarned = new Set<string>();
+
+function diagZyCellTexts(cells: readonly string[]): void {
+  for (const raw of unrecognizedZyCellTexts(cells)) {
+    if (zyCellWarned.has(raw)) continue;
+    zyCellWarned.add(raw);
+    console.warn(TAG, '[zy] 未识别的志愿格文案（已选表）:', raw);
+  }
+}
+
+/** 已选表一行（radio 拆出的课号/课序 + td 文本）→ Course。
+ *  纯函数：DOMParser 只在浏览器可用，解析口径抽出以便 vitest 用 HTML 夹具直测。
+ *  志愿格逐格扫描（该表有列序变更史，cell(2) 已不可靠）：`优先志愿/优先` → zyPri:true
+ *  且 zy 恒 0——教务已声明我在优先档，不再落 0 进 missingZy 让人手选 1/2/3。 */
+export function selectedCourseFromCells(code: string, seq: string, cells: readonly string[], zyInfo: Partial<SelectedZyInfo> = {}): Course {
+  const cell = (i: number): string => (cells[i] || '').replace(/\s+/g, ' ').trim();
+  const zyCell = scanZyCells(cells);
+  if (!zyCell) diagZyCellTexts(cells);
+  const zyPri = !!zyCell?.zyPri;
+  // 优先行 zy 恒 0（不造 1/2/3）；数值志愿仍以 gridData 权威值优先
+  const zyNum = zyPri ? 0 : zyInfo.zy || (zyCell ? zyCell.zy : 0);
+  const sportsDetected = !cell(1) && !!zyCell;
+  const typeLabel = sportsDetected ? '体育' : cell(1) || zyInfo.typeLabel || '';
+  // 2026-2027-1 起已选表列序变更：课号独立成列 → 自适应取第一个非纯数字候选格
+  const nameCell = [cell(4), cell(3)].find(x => x !== '' && !/^\d+$/.test(x)) || '';
+  // 教师列：cell(7) 常空（2026-2027-1 列序变更后），cell(2) 实为学分位——
+  // 纯数字（含小数）不是教师，宁可留空（上游 26a9340 同款；用户报形策块上「4」）；
+  // 志愿格（「第1志愿」/「优先志愿」）同样不是教师
+  const numeric = (x: string) => /^\d+(\.\d+)?$/.test(x);
+  const teacherCell = cell(7) && !numeric(cell(7)) ? cell(7) : cell(2) && !numeric(cell(2)) && !parseZyCellText(cell(2)) ? cell(2) : '';
+  const out: Course = {
+    code,
+    seq,
+    name: nameCell || cell(1) || code,
+    teacher: teacherCell,
+    time: cell(6) || cell(3),
+    credits: creditsOf(code, parseFloat(cell(8) || cell(4)) || 0),
+    typeLabel,
+    zy: zyNum || 0,
+    typeCode: sportsDetected ? 'ty' : zyInfo.typeCode || '',
+  };
+  if (zyPri) out.zyPri = true;
+  return out;
+}
 
 export async function fetchSelectedCourses(ctx: Ctx): Promise<Course[]> {
   if (!ctx.isZhjwxk) return [];
@@ -19,7 +73,7 @@ export async function fetchSelectedCourses(ctx: Ctx): Promise<Course[]> {
   try {
     const html = await fetchPage(BASE + '/xkBks.vxkBksXkbBs.do?m=yxSearchTab&p_xnxq=' + SEM + '&tokenPriFlag=yx&_t=' + Date.now());
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const zyMap: Record<string, { zy: number; typeCode: string; typeLabel: string }> = {};
+    const zyMap: Record<string, SelectedZyInfo> = {};
     const zyRe = /\[\s*"(\d+),(\d+)"\s*,\s*"(\d+)"\s*,\s*"(\d+)"\s*,\s*"([^"]*)"\s*,\s*"[^"]*"\s*\]/g;
     let zm: RegExpExecArray | null;
     while ((zm = zyRe.exec(html)) !== null) {
@@ -36,32 +90,9 @@ export async function fetchSelectedCourses(ctx: Ctx): Promise<Course[]> {
       const seq = parts[2] || '';
       if (!code) return;
       const tds = row.querySelectorAll('td');
-      const cell = (i: number) => (tds[i]?.textContent || '').trim().replace(/\s+/g, ' ');
-      const zyInfo = (zyMap[keyOf(code, seq)] || {}) as { zy: number; typeCode: string; typeLabel: string };
-      const cell2 = cell(2) || '';
-      // 列序变更史（2026-2027-1 起课号独立成列）致 cell(2) 不可靠 → 退回整行匹配「第X志愿」
-      const zyFromCell = cell2.match(/第([一二三])志愿/) || row.textContent!.match(/第([一二三])志愿/) || null;
-      const zyNumFromCell = zyFromCell ? ({ '一': 1, '二': 2, '三': 3 } as Record<string, number>)[zyFromCell[1]!] : 0;
-      const sportsDetected = !cell(1) && !!zyFromCell;
-      const zyNum = zyInfo.zy || zyNumFromCell;
-      const typeLabel = sportsDetected ? '体育' : cell(1) || zyInfo.typeLabel || '';
-      // 2026-2027-1 起已选表列序变更：课号独立成列 → 自适应取第一个非纯数字候选格
-      const nameCell = [cell(4), cell(3)].find(x => x !== '' && !/^\d+$/.test(x)) || '';
-      // 教师列：cell(7) 常空（2026-2027-1 列序变更后），cell(2) 实为学分位——
-      // 纯数字（含小数）不是教师，宁可留空（上游 26a9340 同款；用户报形策块上「4」）
-      const numeric = (x: string) => /^\d+(\.\d+)?$/.test(x);
-      const teacherCell = cell(7) && !numeric(cell(7)) ? cell(7) : cell(2) && !numeric(cell(2)) ? cell(2) : '';
-      selected.push({
-        code,
-        seq,
-        name: nameCell || cell(1) || code,
-        teacher: teacherCell,
-        time: cell(6) || cell(3),
-        credits: creditsOf(code, parseFloat(cell(8) || cell(4)) || 0),
-        typeLabel,
-        zy: zyNum || 0,
-        typeCode: sportsDetected ? 'ty' : zyInfo.typeCode || '',
-      });
+      const cells: string[] = [];
+      tds.forEach(td => cells.push((td.textContent || '').trim().replace(/\s+/g, ' ')));
+      selected.push(selectedCourseFromCells(code, seq, cells, zyMap[keyOf(code, seq)] || {}));
     });
     console.log(TAG, 'selected courses:', selected.length);
     if (!selected.length) {
@@ -165,7 +196,10 @@ export function parseDlRows(html: string): Course[] {
     const queueTotal = parseInt(td(5)) || 0;
     const myPos = parseInt(td(6)) || 0;
     if (!/^[A-Za-z0-9]+$/.test(code) || !/\d/.test(code) || !name) continue;
-    const zyNum = zyStr.match(/第([一二三1-3])志愿/);
+    // 志愿格与已选表同一口径（优先志愿 → zyPri，zy 恒 0）；认不出仍按候补默认 3
+    const zyHit = parseZyCellText(zyStr);
+    const zyPri = !!zyHit?.zyPri;
+    const zyNum = zyHit && !zyHit.zyPri ? zyHit.zy : 0;
     const typeCode = typeLabel === '体育' ? 'ty' : typeLabel === '必修' ? '006' : typeLabel === '限选' ? '008' : '007';
     out.push({
       code,
@@ -176,7 +210,8 @@ export function parseDlRows(html: string): Course[] {
       credits: creditsOf(code, 0),
       typeLabel,
       typeCode,
-      zy: zyNum ? ({ '一': 1, '二': 2, '三': 3 } as Record<string, number>)[zyNum[1]!] || parseInt(zyNum[1]!) || 3 : 3,
+      zy: zyPri ? 0 : zyNum || 3,
+      zyPri: zyPri || undefined,
       queueTotal,
       myPos,
       isCandidate: true,

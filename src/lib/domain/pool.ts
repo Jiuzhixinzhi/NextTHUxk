@@ -52,6 +52,12 @@ export function mergePoolRows(pool: Course[], rows: Course[], onParsedRow?: (row
       if (!ex.credits && r.credits) ex.credits = r.credits;
       if (!ex.department && r.department) ex.department = r.department;
       if (!ex.xkTextNote && r.xkTextNote) ex.xkTextNote = r.xkTextNote;
+      // 优先志愿标记：教务已选表/候补表解析出的声明（zy 恒 0）不得被池内旧行吞掉
+      if (r.zyPri && !ex.zyPri) {
+        ex.zyPri = true;
+        ex.zy = 0;
+        filled++;
+      }
       // 容量/余量刷新（上游 f0a1090 同款）：旧池行残值（列漂时代容量 0）吃不到新行真值
       const rCap = r.capacity || 0;
       const rRem = r.remaining ?? 0;

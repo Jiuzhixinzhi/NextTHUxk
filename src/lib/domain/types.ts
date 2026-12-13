@@ -32,7 +32,10 @@ export interface Course {
   gradRemaining?: number;
   typeCode?: string; // 006/008/007/ty
   typeLabel?: string;
-  zy?: number; // 1/2/3
+  zy?: number; // 1/2/3（优先行恒 0）
+  /** 教务已选/候补表把志愿格写成了「优先志愿/优先」：上游已声明我在优先档。
+   *  此时 zy 恒 0（不造 1/2/3），概率走 priProb 优先通道；见 domain/zy.parseZyCellText */
+  zyPri?: boolean;
   flag?: Flag; // 草稿条目标记（预览行里存在）
   volRequired?: string;
   volElective?: string;
@@ -81,6 +84,8 @@ export interface DraftCourse {
   credits: number;
   flag: Flag;
   zy: number;
+  /** 优先志愿快照（来自教务已选表；zy 恒 0，差量对齐按「两边都 pri」判一致，不按数值志愿重选） */
+  zyPri?: boolean;
   baseFlag: Flag;
   /** 载入时该课班正处候补（排队中）：不参与差量提交，退队走候选队列/卡片 */
   queued?: boolean;

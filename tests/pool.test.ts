@@ -99,6 +99,14 @@ describe('mergePoolRows（搜索行入池）', () => {
     expect(seen).toEqual(['01', '01']);
   });
 
+  it('优先志愿标记随入池行转发（池内旧行不被清、zy 归 0）', () => {
+    const pool: Course[] = [c({ code: 'A', seq: '01', zy: 3 })];
+    const res = mergePoolRows(pool, [c({ code: 'A', seq: '1', zyPri: true })]);
+    expect(res.added).toBe(0);
+    expect(pool[0]).toMatchObject({ zy: 0, zyPri: true });
+    expect(res.filled).toBeGreaterThan(0);
+  });
+
   it('空输入短路', () => {
     expect(mergePoolRows([], [])).toEqual({ added: 0, filled: 0 });
   });

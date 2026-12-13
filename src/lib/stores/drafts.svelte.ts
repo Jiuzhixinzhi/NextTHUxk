@@ -304,6 +304,7 @@ export function importJson(jsonStr: string): AddResult {
     if (seen.has(k)) return;
     seen.add(k);
     const fallbackFlag = (c.baseFlag as Flag) || 'rx';
+    const pri = c.zyPri === true;
     const push: DraftCourse = {
       code: c.code,
       seq: c.seq || '0',
@@ -312,7 +313,9 @@ export function importJson(jsonStr: string): AddResult {
       time: c.time || '',
       credits: c.credits || 0,
       flag: (c.flag as Flag) || fallbackFlag,
-      zy: parseInt(String(c.zy), 10) || 3,
+      zy: pri ? 0 : parseInt(String(c.zy), 10) || 3,
+      // 优先志愿快照：旧导出/旧文件没有该字段 → undefined（按数值志愿处理）
+      zyPri: pri || undefined,
       baseFlag: fallbackFlag,
       note: c.note || '',
       queued: c.queued === true ? true : undefined,
@@ -342,6 +345,7 @@ export function exportText(draft: Draft): string {
       credits: c.credits,
       flag: c.flag,
       zy: c.zy,
+      zyPri: c.zyPri === true,
       baseFlag: c.baseFlag,
       queued: c.queued === true,
     })),
@@ -420,18 +424,22 @@ export async function promote(draft: Draft): Promise<void> {
       });
     }
     if (queuedStale) persistSoon();
-    const { kept, toDrop, toAdd: rawToAdd } = draftDiff(current, draft.courses);
+    const { kept, toDrop, toAdd: rawToAdd, priHeld } = draftDiff(current, draft.courses);
     // 候补（排队中）课程不重复提交：queued=true 行已在 draftDiff 内跳过，此处再按实时候选表兜底
     // （手动加入草稿的排队课可能无 queued 标记）
-    const toAdd = candTrusted ? rawToAdd.filter(c => !queuedKeys.has(keyOf(c.code, c.seq))) : rawToAdd;
-    const queuedSkipped = rawToAdd.length - toAdd.length;
+    const candFiltered = candTrusted ? rawToAdd.filter(c => !queuedKeys.has(keyOf(c.code, c.seq))) : rawToAdd;
+    const queuedSkipped = rawToAdd.length - candFiltered.length;
+    // 优先志愿行不按数值志愿提交（教务侧目标档未知，差量已在 draftDiff 内跳过；此处兜底不猜）
+    const toAdd = candFiltered.filter(c => !c.zyPri);
+    const priNote = priHeld ? '（优先志愿 ' + priHeld + ' 门差异未调整：教务侧优先档无对应数值志愿）' : '';
     if (!toDrop.length && !toAdd.length) {
-      showToast(true, queuedSkipped ? '课表「' + draft.name + '」与当前已选一致（候补 ' + queuedSkipped + ' 门不重复提交）' : '课表「' + draft.name + '」与当前已选一致，无需提交');
+      const same = queuedSkipped ? '课表「' + draft.name + '」与当前已选一致（候补 ' + queuedSkipped + ' 门不重复提交）' : '课表「' + draft.name + '」与当前已选一致，无需提交';
+      showToast(true, same + priNote);
       return;
     }
     const ok = await confirmDialog(
       '提交「' + draft.name + '」？',
-      '保留重合 ' + kept.length + ' 门 · 退选 ' + toDrop.length + ' 门 · 新选 ' + toAdd.length + ' 门' + (queuedSkipped ? '（候补 ' + queuedSkipped + ' 门不重复提交）' : '') + '。',
+      '保留重合 ' + kept.length + ' 门 · 退选 ' + toDrop.length + ' 门 · 新选 ' + toAdd.length + ' 门' + (queuedSkipped ? '（候补 ' + queuedSkipped + ' 门不重复提交）' : '') + (priNote || '') + '。',
       false,
     );
     if (!ok) return;

@@ -64,10 +64,11 @@ export async function resolveCourseZy(
 
 /** 启动后补问（launch 后台尾部 fire-and-forget）：缺志愿号的已选行一次性询问。
  *  confirmed 缓存命中则零弹窗（assignZy 静默回填）；全部有号则零请求零弹窗。
+ *  优先志愿行（zyPri）不是缺号——教务已声明优先档，不触发补问。
  *  仅迭代已选行——不动搜索并入的未选池行（避免清掉其志愿统计展示字段）。 */
 export async function resolveZyMissing(ctx: Ctx, courses: Course[], isQueuePhase: boolean): Promise<void> {
   const sel = courses.filter(c => c.selected);
-  if (!sel.length || !sel.some(c => !(c.zy && c.zy > 0))) return;
+  if (!sel.length || !sel.some(c => !c.zyPri && !(c.zy && c.zy > 0))) return;
   const selMap: Record<string, Course> = {};
   sel.forEach(s => {
     selMap[keyOf(s.code, s.seq)] = s;

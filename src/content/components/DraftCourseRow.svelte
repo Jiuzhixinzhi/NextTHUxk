@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { DraftCourse, Flag } from '../../lib/domain/types';
   import { allowedFlags, flagName } from '../../lib/domain/flags';
-  import { currentProbMeta, QUEUE_CAP_STYLE, queueCapLevel } from '../../lib/domain/probability';
+  import { currentProbMeta, priProb, QUEUE_CAP_STYLE, queueCapLevel } from '../../lib/domain/probability';
   import { isOccupiedBy } from '../../lib/domain/occupancy';
   import { session } from '../../lib/stores/session.svelte.ts';
   import { jumpTo } from '../../lib/stores/search.svelte.ts';
@@ -10,7 +10,8 @@
   let { course, onFlag, onZy, onRemove, onOccupy }: { course: DraftCourse; onFlag: (f: Flag) => void; onZy: (z: number) => void; onRemove: () => void; onOccupy: () => void } = $props();
 
   const ac = $derived.by(() => session.allCourses.find((x: { code: string; seq: string }) => keyOf(x.code, x.seq) === keyOf(course.code, course.seq)));
-  const meta = $derived.by(() => (ac ? currentProbMeta(ac, course.flag, course.zy) : null));
+  /** 优先志愿行：教务已声明优先档（无 1/2/3 数值志愿）→ 概率走优先通道 */
+  const meta = $derived.by(() => (ac ? (course.zyPri ? priProb(ac) : currentProbMeta(ac, course.flag, course.zy)) : null));
   const qd = $derived.by(() => session.queueDataMap[keyOf(course.code, course.seq)]);
   /** 余位档位（与课表块/课程卡同源）：无 qd 数据在课余量阶段按已满显示（旧版同款） */
   const capLv = $derived.by(() => queueCapLevel(qd?.qRemaining, qd?.qQueue ?? 0));
@@ -42,15 +43,22 @@
       <option value={f}>{flagName(f)}</option>
     {/each}
   </select>
-  <select
-    style="padding:1px 3px;border-radius:5px;border:1px solid rgba(0,0,0,.1);font-size:10px;font-family:inherit;background:#fff;cursor:pointer;"
-    value={String(course.zy)}
-    onchange={(e) => onZy(parseInt((e.currentTarget as HTMLSelectElement).value) || 3)}
-  >
-    <option value="1">1志愿</option>
-    <option value="2">2志愿</option>
-    <option value="3">3志愿</option>
-  </select>
+  {#if course.zyPri}
+    <span
+      style="font-size:9px;font-weight:600;padding:1px 5px;border-radius:5px;white-space:nowrap;color:#07a150;background:rgba(7,193,96,.12);"
+      title="教务显示优先志愿：优先档没有 1/2/3 数值志愿，不可在此改档">优先志愿</span
+    >
+  {:else}
+    <select
+      style="padding:1px 3px;border-radius:5px;border:1px solid rgba(0,0,0,.1);font-size:10px;font-family:inherit;background:#fff;cursor:pointer;"
+      value={String(course.zy)}
+      onchange={(e) => onZy(parseInt((e.currentTarget as HTMLSelectElement).value) || 3)}
+    >
+      <option value="1">1志愿</option>
+      <option value="2">2志愿</option>
+      <option value="3">3志愿</option>
+    </select>
+  {/if}
 
   {#if session.isQueuePhase}
     <span style="font-size:10px;color:{QUEUE_CAP_STYLE[capLv].color};font-weight:600;white-space:nowrap;"
@@ -60,7 +68,7 @@
     {#if meta}
       <span
         style="font-size:10px;font-weight:600;color:{meta.color};white-space:nowrap;"
-        title="{flagName(course.flag)} · {course.zy}志愿 · {meta.percentLabel}{meta.ratioLabel && meta.ratioLabel !== '无数据' ? ' · 申' + meta.ratioLabel.split('/')[0] + '/余' + meta.ratioLabel.split('/')[1] : ''}"
+        title="{flagName(course.flag)} · {course.zyPri ? '优先志愿' : course.zy + '志愿'} · {meta.percentLabel}{meta.ratioLabel && meta.ratioLabel !== '无数据' ? ' · 申' + meta.ratioLabel.split('/')[0] + '/余' + meta.ratioLabel.split('/')[1] : ''}"
       >{meta.percentLabel || meta.label}</span
       >
     {/if}

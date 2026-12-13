@@ -226,6 +226,44 @@ describe('courseCardModel · 任选优先档（我符合优先）', () => {
   });
 });
 
+describe('courseCardModel · 优先志愿行（教务已声明我在优先档）', () => {
+  // 展示行 = 搜索行经 applyMarks 打上已选标记（zy/typeCode 空）；池行带 zyPri（教务志愿格「优先志愿」）
+  const marked = () => course({ code: 'A', seq: '01', selected: true, zy: 0, typeCode: '' });
+  const poolPri = (v: Record<string, unknown> = {}) =>
+    course({ code: 'A', seq: '1', selected: true, zy: 0, zyPri: true, typeCode: '007', typeLabel: '任选', volOptional: '(19)31,10,8', volCapacity: 28, ...v });
+
+  it('概率走优先档（priProb，与「我符合优先」同源）；zy=0、菜单/折叠行显示「优先志愿」', () => {
+    const m = courseCardModel(input(marked(), { allCourses: [poolPri()] }));
+    expect(m.zyPri).toBe(true);
+    expect(m.curZy).toBe(0);
+    expect(m.selZyDisp).toBe(0);
+    expect(m.priActive).toBe(true);
+    expect(m.meta).toMatchObject({ percentLabel: '100%', flagLabel: '任选', zy: 0 });
+    expect(m.miniNum).toMatchObject({ text: '优先志愿', title: '任选' });
+    const active = m.chain.filter((n) => n.active);
+    expect(active).toHaveLength(1);
+    expect(active[0]).toMatchObject({ pri: true, label: '优先' });
+  });
+
+  it('▲▼ 禁用并给「教务显示优先志愿」title（不猜 1-3、不改档）', () => {
+    const m = courseCardModel(input(marked(), { allCourses: [poolPri()] }));
+    expect(m.zyUp).toBe(false);
+    expect(m.zyDown).toBe(false);
+    expect(m.zyUpTitle).toBe('教务显示优先志愿，暂不支持在此改档');
+    expect(m.zyDownTitle).toBe('教务显示优先志愿，暂不支持在此改档');
+  });
+
+  it('无优先通道数据 → 不编造 3 志愿概率（meta 无数据），zyPri 仍成立', () => {
+    const plain = course({ code: 'A', seq: '01', selected: true, zy: 0, zyPri: true, typeCode: '007', typeLabel: '任选' });
+    const m = courseCardModel(input(plain, { allCourses: [plain] }));
+    expect(m.zyPri).toBe(true);
+    expect(m.priActive).toBe(false);
+    expect(m.meta.label).toBe('无数据');
+    expect(m.selZyDisp).toBe(0);
+    expect(m.miniNum!.text).toBe('优先志愿');
+  });
+});
+
 describe('courseCardModel · 折叠行数字', () => {
   it('已选：显志愿档，缺档回退类型名', () => {
     const m = courseCardModel(input(course({ selected: true, zy: 2, typeLabel: '必修' })));

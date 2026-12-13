@@ -206,6 +206,7 @@ function applyLocalRemoval(code: string, seq: string): void {
     row.selected = false;
     row.isCandidate = false;
     row.zy = 0;
+    row.zyPri = undefined; // 优先档标记随退选一并摘牌（否则池行残留优先声明）
     row.queue = '';
   }
   session.candidateCourses = session.candidateCourses.filter(c => keyOf(c.code, c.seq) !== k);

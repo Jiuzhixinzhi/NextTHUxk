@@ -90,6 +90,10 @@ export interface CardModel {
   curFlag: Flag;
   curZy: number;
   selZyDisp: number;
+  /** 已选行的优先志愿声明（教务志愿格「优先志愿」；zy 恒 0，操作行显示「优先志愿」） */
+  zyPri: boolean;
+  /** 「我的概率」当前是否走优先档（zyPri 或开关勾上，且该课确有优先通道数据） */
+  priActive: boolean;
   cs: CapacityStatus | null;
   cascade: CascadeStatus | null;
   capText: CardCapText | null;
@@ -181,14 +185,14 @@ function openRiskOf(course: Course, isQueuePhase: boolean, cs: CapacityStatus | 
 }
 
 /** 级联中签率链：节点=类型×志愿（9 格；任选有优先档时 10 格），ratio 每格必填（无数据 → '无数据'，
- *  组件显示 —）；当前选法格标 active 描蓝；点击查看该志愿趋势 */
-function chainOf(course: Course, isQueuePhase: boolean, curFlag: Flag, curZy: number): ChainNode[] {
+ *  组件显示 —）；当前选法格标 active 描蓝（优先行标优先格）；点击查看该志愿趋势 */
+function chainOf(course: Course, isQueuePhase: boolean, curFlag: Flag, curZy: number, zyPri = false): ChainNode[] {
   if (isQueuePhase) return [];
   const out: ChainNode[] = [];
   for (const row of probGridData(course)) {
     for (const cell of row.cells) {
       const pri = !!cell.pri;
-      const active = !pri && row.flag === curFlag && cell.zy === curZy;
+      const active = pri ? zyPri : !zyPri && row.flag === curFlag && cell.zy === curZy;
       const muted = (cell.prob ?? -1) < 0;
       const ratio = cell.ratioLabel || '无数据';
       const title = (pri ? '任选 优先任选' : `${flagName(row.flag)} ${cell.zy}志愿`) + ` · ${cell.percentLabel || cell.label}${ratio !== '无数据' ? ' · ' + ratio : ''} · 点击看趋势`;
@@ -210,9 +214,10 @@ function chainOf(course: Course, isQueuePhase: boolean, curFlag: Flag, curZy: nu
   return out;
 }
 
-/** 折叠行关键数字：已选显志愿档；课余量「候补x/y · 余Y · 排队Z」；预选当前选法概率% */
-function miniNumOf(course: Course, isQueuePhase: boolean, selZyDisp: number, cs: CapacityStatus | null, cand: Course | undefined, vc: VolColor, meta: CardModel['meta']): CardMiniNum | null {
+/** 折叠行关键数字：已选显志愿档（优先档显「优先志愿」）；课余量「候补x/y · 余Y · 排队Z」；预选当前选法概率% */
+function miniNumOf(course: Course, isQueuePhase: boolean, selZyDisp: number, zyPri: boolean, cs: CapacityStatus | null, cand: Course | undefined, vc: VolColor, meta: CardModel['meta']): CardMiniNum | null {
   if (course.selected) {
+    if (zyPri) return { text: '优先志愿', color: '#07a150', title: course.typeLabel || '' };
     if (selZyDisp > 0) return { text: '第' + selZyDisp + '志愿', color: '#07a150', title: course.typeLabel || '' };
     return course.typeLabel ? { text: course.typeLabel, color: '#07a150', title: '' } : null;
   }
@@ -250,17 +255,20 @@ export function courseCardModel(input: CardInput): CardModel {
   const selState = course.selected && live ? live : course;
   const vc = volColor(src, isQueuePhase);
   const curFlag: Flag = course.selected ? typeCodeToFlag(selState.typeCode || course.typeCode) : selFlag;
-  const curZy = course.selected ? Number(selState.zy) || Number(course.zy) || 0 : selZy;
+  /** 优先志愿：教务已选表的志愿格已声明我在优先档（池行权威）→ zy 恒 0，不造 1/2/3 */
+  const zyPri = !!(course.selected && selState.zyPri);
+  const curZy = zyPri ? 0 : course.selected ? Number(selState.zy) || Number(course.zy) || 0 : selZy;
   /** 操作行「第N志愿」：0 = 志愿号未知（只显类型名），未选不表示已选志愿号 */
   const selZyDisp = course.selected ? curZy : 0;
   // ─── 普通志愿口径：容量条 / 涨跌恒按它（容量条是对整体需求的条，不是「我的概率」）───
   const normalMeta = currentProbMeta(src, curFlag, curZy);
   // ─── 任选优先档：优先人数来自 volOptional 的 (N) 前缀，概率走 priProb（独立通道）。
-  //     课余量阶段没有志愿统计 → null；「我符合优先」只切「我的概率」口径（meta/miniNum/
-  //     操作行按钮），链格与容量条不受影响（系统给的优先人数始终展示）。───
+  //     课余量阶段没有志愿统计 → null；教务声明优先（zyPri）与「我符合优先」开关同源：
+  //     两者都只切「我的概率」口径（meta/miniNum/操作行按钮），链格与容量条不受影响。───
   const pri = isQueuePhase ? null : priProb(src);
   const priStat: CardPriStat | null = pri ? { count: parseVolArr(src.volOptional)?.priority || 0, prob: pri } : null;
-  const meta = priorityMine && priStat
+  const priOn = zyPri || !!priorityMine;
+  const meta = priOn && priStat
     ? { ...priStat.prob, flagLabel: '任选', zy: curZy, bg: probBg(priStat.prob.color) }
     : normalMeta;
 
@@ -278,8 +286,10 @@ export function courseCardModel(input: CardInput): CardModel {
 
   // 志愿可调：判定与 title 一律按解析后的 curZy（原按 course.zy，展示行无志愿号时误差；
   // 不可调的目标档位不入 canAdjustZy——0/未知一律禁用）；canAdjustZy 的口径不变。
-  const zyUpOk = !!(course.selected && curZy > 1 && canAdjustZy(allCourses, course, curZy - 1, ZY_LIMITS));
-  const zyDownOk = !!(course.selected && curZy > 0 && curZy < 3 && canAdjustZy(allCourses, course, curZy + 1, ZY_LIMITS));
+  // 优先志愿行：教务侧优先档能否改回 1-3 未知 → ▲▼ 一律禁用并说明原因（不猜）。
+  const zyPriTitle = '教务显示优先志愿，暂不支持在此改档';
+  const zyUpOk = !zyPri && !!(course.selected && curZy > 1 && canAdjustZy(allCourses, course, curZy - 1, ZY_LIMITS));
+  const zyDownOk = !zyPri && !!(course.selected && curZy > 0 && curZy < 3 && canAdjustZy(allCourses, course, curZy + 1, ZY_LIMITS));
 
   return {
     vc,
@@ -288,20 +298,22 @@ export function courseCardModel(input: CardInput): CardModel {
     curFlag,
     curZy,
     selZyDisp,
+    zyPri,
+    priActive: !!(priOn && priStat),
     cs,
     cascade,
     capText: capTextOf(src, isQueuePhase, cs, cand, cascade, normalMeta.color, vc),
     openRisk: openRiskOf(src, isQueuePhase, cs),
-    chain: chainOf(src, isQueuePhase, curFlag, curZy),
+    chain: chainOf(src, isQueuePhase, curFlag, curZy, zyPri),
     delta: isQueuePhase ? null : trendDelta(hist, curFlag, curZy),
-    miniNum: miniNumOf(src, isQueuePhase, selZyDisp, cs, cand, vc, meta),
+    miniNum: miniNumOf(src, isQueuePhase, selZyDisp, zyPri, cs, cand, vc, meta),
     conflicts,
     conflictMini,
     subText: subTextOf(course),
     origins: originOf(course.code),
     zyUp: zyUpOk,
     zyDown: zyDownOk,
-    zyUpTitle: course.selected && curZy > 1 ? (zyUpOk ? '升为第' + (curZy - 1) + '志愿' : '该志愿名额已满') : '',
-    zyDownTitle: course.selected && curZy > 0 && curZy < 3 ? (zyDownOk ? '降为第' + (curZy + 1) + '志愿' : '该志愿名额已满') : '',
+    zyUpTitle: zyPri ? zyPriTitle : course.selected && curZy > 1 ? (zyUpOk ? '升为第' + (curZy - 1) + '志愿' : '该志愿名额已满') : '',
+    zyDownTitle: zyPri ? zyPriTitle : course.selected && curZy > 0 && curZy < 3 ? (zyDownOk ? '降为第' + (curZy + 1) + '志愿' : '该志愿名额已满') : '',
   };
 }

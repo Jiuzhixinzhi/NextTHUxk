@@ -22,4 +22,5 @@
 
 - 已登记先例：`zyCache` 裸 map → `{sem, map}`（不递增 DATA_VER；`zyCacheHydrate(sem)` 异学期/异形态即弃）。
 - 已登记先例（2026-12-11）：`manualEvents` 可选 `week`/`sourceKey`（缺省全周/无来源；旧数据防御读，首写覆写）。
+- 已登记先例（2026-12-13）：`zyCache` 条目可选 `pri`（优先志愿，`zy` 恒 0；旧缓存无此字段 → 按普通志愿处理，仅加字段不改形状）；草稿 `DraftCourse` 可选 `zyPri`（旧草稿/旧导出缺省即非优先，`repairDraftCourse` 只在不带该字段时才把 zy 归 1-3）。
 - 评审口径：此后「形状变更未递增 DATA_VER」不再默认是缺陷，需对照上述三条；条款本身不变更硬性规则 1 的主体要求。

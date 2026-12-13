@@ -36,8 +36,9 @@
   $effect(() => {
     // 等值守卫：仅在真正变化时写，消除「写→失效→重跑」振荡面
     const nf = course.selected ? typeCodeToFlag(liveState.typeCode || course.typeCode) : selFlag;
-    // 未知志愿号仍兜底 3（草稿条目必须 1-3；展示高亮走 model.curZy=0，不兜底）
-    const nz = course.selected ? Number(liveState.zy) || 3 : selZy;
+    // 未知志愿号仍兜底 3（草稿条目必须 1-3；展示高亮走 model.curZy=0，不兜底）；
+    // 优先志愿行无志愿号（zy 恒 0）→ 0，禁止被兜底成 3 志愿（AGENTS 常见回归 1）
+    const nz = course.selected ? (liveState.zyPri ? 0 : Number(liveState.zy) || 3) : selZy || 3;
     if (nf !== selFlag) selFlag = nf;
     if (nz !== selZy) selZy = nz;
   });
@@ -71,6 +72,9 @@
   const subText = $derived(model.subText);
   const origins = $derived(model.origins);
   const selZyDisp = $derived(model.selZyDisp);
+  /** 教务已声明优先志愿（池行权威）：概率走优先通道、隐藏「我符合优先」开关 */
+  const zyPri = $derived(model.zyPri);
+  const priActive = $derived(model.priActive);
 
   const scoreRef = $derived(course._scoreRef);
 
@@ -136,7 +140,12 @@
   }
 
   function onAddDraft() {
-    const res = addCourseToActive(course, selFlag as Flag, selZy);
+    // 入稿取池行权威的志愿/类型（展示行是搜索行，只带 selected 标记）：否则优先志愿行
+    // 会被记成 3 志愿、类型回落成必修；其余展示字段仍用展示行（教师/时间/说明更全）
+    const src: Course = course.selected
+      ? { ...course, zy: liveState.zy ?? 0, zyPri: liveState.zyPri, typeCode: liveState.typeCode || course.typeCode, typeLabel: liveState.typeLabel || course.typeLabel }
+      : course;
+    const res = addCourseToActive(src, selFlag as Flag, selZy);
     showToast(res.ok, res.msg);
   }
 
@@ -169,6 +178,8 @@
   }
 
   async function onVolChange(dir: 'up' | 'down') {
+    // 优先档没有可提交的数值目标（教务是否允许优先行改回 1-3 未知 → 不猜，按钮已禁用）
+    if (zyPri) return;
     // 基准必须是解析后的 curZy（展示行是搜索行，zy 恒空）：否则从池行取到志愿号后
     // ▲▼ 已按 curZy 放开，这里仍读 course.zy||1，点击会降成空操作/错档。
     const zy = model.curZy;
@@ -185,7 +196,7 @@
 
     <button
       type="button"
-      class="nx-chain-node {node.active ? 'active' : ''} {node.pri ? 'pri' : ''} {node.pri && mine ? 'mine' : ''} {node.muted ? 'muted' : ''}"
+      class="nx-chain-node {node.active ? 'active' : ''} {node.pri ? 'pri' : ''} {node.pri && priActive ? 'mine' : ''} {node.muted ? 'muted' : ''}"
       title="{node.title}"
       onclick={() => {
         openWindow({ kind: 'probTrend', code: course.code, seq: course.seq, flag: node.flag, zy: node.zy });
@@ -358,11 +369,11 @@
       {@const myZy = model.curZy}
       <div class="nx-chain-head">
         <span class="nx-chain-mine"
-          >{meta.flagLabel}{#if myZy} · 我的 {myZy} 志愿{:else if course.selected} · 已选{/if}{#if mine && priStat} · 优先{/if}</span
+          >{meta.flagLabel}{#if zyPri} · 优先志愿{:else if myZy} · 我的 {myZy} 志愿{:else if course.selected} · 已选{/if}{#if priActive && !zyPri} · 优先{/if}</span
         >
-        <span class="nx-chain-pct" style="color:{mine && priStat ? '#6d28d9' : meta.color}">{meta.percentLabel || meta.label}</span>
+        <span class="nx-chain-pct" style="color:{priActive ? '#6d28d9' : meta.color}">{meta.percentLabel || meta.label}</span>
         <span class="nx-chain-legend">上=中签率 · 下=报名/可争位</span>
-        {#if priStat}
+        {#if priStat && !zyPri}
           <button
             type="button"
             class="nx-pri-sw"
@@ -392,7 +403,9 @@
       >简介</button
       >
       {#if course.selected}
-        {#if selZyDisp > 0}
+        {#if zyPri}
+          <span style="font-size:11px;color:var(--nx-ink-soft);">优先志愿{course.typeLabel ? ' · ' + course.typeLabel : ''}</span>
+        {:else if selZyDisp > 0}
           <span style="font-size:11px;color:var(--nx-ink-soft);">第{selZyDisp}志愿{course.typeLabel ? ' · ' + course.typeLabel : ''}</span>
         {:else if course.typeLabel}
           <span style="font-size:11px;color:var(--nx-ink-soft);">{course.typeLabel}</span>

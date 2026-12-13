@@ -31,8 +31,10 @@
       const poolRow = session.allCourses.find((x) => keyOf(x.code, x.seq) === keyOf(cc.code, cc.seq));
       let prob: { color: string; label: string; bg: string } | null = null;
       // 「我符合优先」：按课班记忆的开关 → 课表块概率跟卡片走（已选/草稿两视图同口径；
-      // 优先档取池行的 (N) 前缀，池行没有优先通道时维持 calcProb）
-      const pri = !session.isQueuePhase && session.priorityMine[keyOf(cc.code, cc.seq)] && poolRow ? priProb(poolRow) : null;
+      // 优先档取池行的 (N) 前缀，池行没有优先通道时维持 calcProb）。
+      // 教务已声明优先志愿（池行 zyPri，卡片上不显示开关）同源：课表块也走优先通道。
+      const priOn = !!session.priorityMine[keyOf(cc.code, cc.seq)] || !!poolRow?.zyPri;
+      const pri = !session.isQueuePhase && priOn && poolRow ? priProb(poolRow) : null;
       if (pri) {
         prob = { color: pri.color, label: pri.percentLabel || pri.label, bg: probBg(pri.color) };
       }

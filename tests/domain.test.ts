@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parseTimeSlots, clockRangesOf, pvToMin, spansOf, weeksOf, weeksOverlap, slotDisplayName, displayTimeText, needsWeekLabel } from '../src/lib/domain/time';
 import { detectConflicts, buildPreviewSpans, conflictsWithPreview } from '../src/lib/domain/conflict';
 import { calcProb, capacityStatus, cascadeOf, lockedOf, parseVolArr, probResult, priProb, probGridData, creditDist, creditSimItems, queueCapLevel, queueCapTitle } from '../src/lib/domain/probability';
-import { draftDiff, draftCourseFrom, draftKeyOf, mergeSelectedIntoDraft, repairDraftCourse, sameAsDraft } from '../src/lib/domain/draft';
+import { draftDiff, draftCourseFrom, draftCourseFromSelected, draftKeyOf, mergeSelectedIntoDraft, repairDraftCourse, sameAsDraft } from '../src/lib/domain/draft';
 import { gbkPercentEncode } from '../src/lib/net/gbk';
 import { normSeq, keyOf } from '../src/lib/core/utils';
 import { checkPlanCoverage } from '../src/lib/domain/plancov';
@@ -650,6 +650,65 @@ describe('mergeSelectedIntoDraft（已选载入）', () => {
     ]);
     const diff = draftDiff([], draft.courses);
     expect(diff.toAdd.map(c => c.code)).toEqual(['n']);
+  });
+});
+
+describe('草稿 · 优先志愿（zyPri，教务已声明优先档）', () => {
+  const priSel = (v: Record<string, unknown> = {}) =>
+    ({ code: 'a', seq: '01', zy: 0, zyPri: true, typeCode: '007', name: 'A', teacher: '', time: '', credits: 2, ...v }) as import('../src/lib/domain/types').Course;
+  const draftRow = (v: Record<string, unknown> = {}): import('../src/lib/domain/types').DraftCourse =>
+    ({ code: 'a', seq: '01', flag: 'rx', zy: 0, zyPri: true, name: 'A', teacher: '', time: '', credits: 2, baseFlag: 'rx', ...v }) as import('../src/lib/domain/types').DraftCourse;
+
+  it('draftCourseFromSelected 保留 zyPri 且 zy 恒 0（不兜底 3）', () => {
+    expect(draftCourseFromSelected(priSel())).toMatchObject({ zy: 0, zyPri: true, flag: 'rx' });
+  });
+
+  it('repairDraftCourse：优先行 zy 恒 0（不被 1-3 约束改成 3）', () => {
+    const dc = draftRow({ zy: 3 });
+    expect(repairDraftCourse(dc)).toBe(true);
+    expect(dc).toMatchObject({ zy: 0, zyPri: true });
+    expect(repairDraftCourse(dc)).toBe(false);
+  });
+
+  it('sameAsDraft：两边都优先即一致（数值志愿不参与比较）', () => {
+    expect(sameAsDraft(priSel(), draftRow({ zy: 3 }))).toBe(true);
+  });
+
+  it('draftDiff：两边都优先 → 保留，不退不重选', () => {
+    const diff = draftDiff([priSel()], [draftRow()]);
+    expect(diff.kept.map(x => x.code)).toEqual(['a']);
+    expect(diff.toDrop).toHaveLength(0);
+    expect(diff.toAdd).toHaveLength(0);
+    expect(diff.priHeld).toBe(0);
+  });
+
+  it('draftDiff：已选优先 vs 草稿数值志愿 → 不因 zy 差异退选重选（priHeld 计数）', () => {
+    const diff = draftDiff([priSel()], [draftRow({ zy: 3, zyPri: undefined })]);
+    expect(diff.kept.map(x => x.code)).toEqual(['a']);
+    expect(diff.toDrop).toHaveLength(0);
+    expect(diff.toAdd).toHaveLength(0);
+    expect(diff.priHeld).toBe(1);
+  });
+
+  it('draftDiff：优先快照无对应已选 → 不按数值志愿提交（priHeld 计数）', () => {
+    const diff = draftDiff([], [draftRow()]);
+    expect(diff.toAdd).toHaveLength(0);
+    expect(diff.priHeld).toBe(1);
+  });
+
+  it('mergeSelectedIntoDraft：旧稿 3 志愿 → 服务端优先档纠正为 zyPri/zy=0', () => {
+    const d = { id: 1, name: '草稿1', courses: [draftRow({ zy: 3, zyPri: undefined })], createdAt: 0 };
+    const ins = mergeSelectedIntoDraft(d, [priSel()]);
+    expect(ins.synced).toBe(1);
+    expect(d.courses[0]).toMatchObject({ zy: 0, zyPri: true });
+  });
+
+  it('mergeSelectedIntoDraft：服务端不再优先 → 摘掉 zyPri 交回数值回写', () => {
+    const d = { id: 1, name: '草稿1', courses: [draftRow()], createdAt: 0 };
+    const ins = mergeSelectedIntoDraft(d, [priSel({ zy: 2, zyPri: undefined })]);
+    expect(ins.synced).toBe(1);
+    expect(d.courses[0]).toMatchObject({ zy: 2 });
+    expect(d.courses[0]!.zyPri).toBeUndefined();
   });
 });
 
