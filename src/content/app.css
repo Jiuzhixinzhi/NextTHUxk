@@ -189,6 +189,27 @@
 .nx-search:focus {
   box-shadow: var(--nx-lg-edge), 0 0 0 3px rgba(47, 107, 255, 0.12);
 }
+/* 搜索加载态：输入框下方常驻 16px 状态行（隐藏时仍占位，列表不因出现/消失而跳动）。
+   右侧 34px 内边距已被清空「×」占用，指示只走下方，不抢输入框右侧。 */
+.nx-search-busy {
+  height: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 14px;
+  font-size: 10.5px;
+  color: var(--nx-faint);
+  visibility: hidden;
+}
+.nx-search-busy.on {
+  visibility: visible;
+}
+.nx-search-busy .nx-spin {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+  flex: none;
+}
 .nx-inp {
   background: rgba(255, 255, 255, 0.6);
   border: 1px solid var(--nx-line);
@@ -332,6 +353,23 @@
 .nx-card.mini .nx-chev {
   width: 16px;
   height: 16px;
+}
+
+/* 新一轮查询在途、下方仍是上一批结果：细提示留在列表工具条上方，不遮挡卡片 */
+.nx-list-busy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--nx-faint);
+}
+.nx-list-busy .nx-spin {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+  flex: none;
 }
 
 /* 列表批量披露工具行 */

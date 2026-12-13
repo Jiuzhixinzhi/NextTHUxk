@@ -279,9 +279,13 @@ const isLocalChipNow = () => localChip(search.chip);
 
 export function onInput(v: string): void {
   search.q = v;
-  if (isLocalChipNow()) return;
+  if (isLocalChipNow()) {
+    // 本地筛选（已选/候补/必修…）不查服务端：熄灭仍在飞的服务端查询指示，
+    // 否则「上一个服务端查询在飞 → 切到本地筛选」会一直显示搜索中
+    search.searching = false;
+    return;
+  }
   scheduleServerQuery(false);
-  search.searching = true;
 }
 
 export function onEnter(): void {
@@ -298,7 +302,14 @@ export function clearQuery(): void {
 export function setChip(c: string): void {
   search.chip = c;
   search.uiPage = 1;
-  if (localChip(c)) return;
+  if (localChip(c)) {
+    // 同 onInput：切到本地筛选立即熄灭服务端查询指示；并撤掉仍在 500ms 防抖队列里
+    // 的那一发（本地筛选不需要它，否则定时器一到又把指示点亮 → 本地页显示搜索中）
+    clearTimeout(ssTimer);
+    ssTimer = undefined;
+    search.searching = false;
+    return;
+  }
   if (c === 'all' && !search.rows && search.serverSig !== serverSig()) {
     scheduleServerQuery(true);
   } else if (search.serverSig !== serverSig()) {
@@ -390,6 +401,11 @@ function toCtx() {
 let ssTimer: ReturnType<typeof setTimeout> | undefined;
 export function scheduleServerQuery(immediate: boolean): void {
   clearTimeout(ssTimer);
+  // 置真收口：每一次排定的服务端查询（防抖与立即）都在这里点亮「正在搜索」。
+  // 旧版这行只写在 onInput 里、且排在 scheduleServerQuery 之后——onEnter/clearQuery/
+  // setChip/setServerField/gotoPage(浏览跳页)/启动首查统统不置真，查询期间左上角
+  // 毫无反应，用户误以为系统查不到（假死）。
+  search.searching = true;
   if (immediate) {
     ssTimer = undefined;
     void runServerQuery();
@@ -410,6 +426,8 @@ export async function runServerQuery(): Promise<void> {
     return;
   }
   ssBusy = true;
+  // 不经 scheduleServerQuery 的直接调用（错误态「重试」按钮）同样亮指示
+  search.searching = true;
   try {
     for (let guard = 0; guard < 4; guard++) {
       const wantSig = serverSig();
@@ -488,13 +506,18 @@ export async function runServerQuery(): Promise<void> {
     }
   } finally {
     ssBusy = false;
+    // 收尾（含异常路径）：只有确实没有后续查询在排队时才熄灭「正在搜索」——
+    // 防抖定时器与 ssPending 续跑都算在途，否则上一轮刚结束的收尾会把
+    // scheduleServerQuery 刚置真的指示覆盖成 false（假死根因之二）。
+    if (!ssPending && !ssTimer) search.searching = false;
   }
   if (ssPending) {
     ssPending = false;
     void runServerQuery();
     return;
   }
-  search.searching = false;
+  // 防抖仍有后续查询：与 ssPending 同口径，指示与定位都留给下一轮收尾
+  if (ssTimer) return;
   highlightJumpTarget();
 }
 

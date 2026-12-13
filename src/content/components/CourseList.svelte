@@ -80,18 +80,25 @@
 <div class="flex-1 min-h-0 overflow-y-auto" bind:this={scrollEl} style="padding:4px 16px 40px;">
   {#if st.chip === 'plan'}
     <PlanView />
-  {:else if st.searching && !st.rows}
-    <div class="nx-empty"><span class="nx-spin"></span>&ensp;正在查询教务（服务器精确匹配 · 随时查询模式）…</div>
   {:else if st.error && !displayed.length}
     <div class="nx-empty nx-st err">{st.error}</div>
     <div style="text-align:center;padding:6px 0 2px;">
       <button type="button" class="nx-stage-btn" onclick={() => void runServerQuery()}>重试</button>
     </div>
+  {:else if st.searching && !visibleRows.length}
+    <!-- 查询中且无可展示行（首查 / 关键词本地过滤后为空）：占住空态，别显示「暂无匹配」
+         让用户以为查完了（旧门槛是 searching && !rows——首查落地后 rows 恒为数组，
+         这个态再也不出现，键入期间列表停在旧结果上毫无反应） -->
+    <div class="nx-empty"><span class="nx-spin"></span>&ensp;正在查询教务（服务器精确匹配 · 随时查询模式）…</div>
   {:else if visibleRows.length === 0}
     <div class="nx-empty">{searchMode ? '暂无匹配课程' : '暂无课程'}</div>
   {:else}
     {#if st.error}
       <div class="nx-st err" style="text-align:center;padding:8px 0 2px;font-size:11px;">{st.error}</div>
+    {/if}
+    {#if st.searching && visibleRows.length}
+      <!-- 有旧结果 + 新一轮在途：保留旧列表（不闪白），只加一条细提示说明下方是上一批 -->
+      <div class="nx-list-busy"><span class="nx-spin"></span><span>正在搜索…（下方为上一批结果）</span></div>
     {/if}
     <div class="nx-list-tools">
       <span>共 {visibleRows.length} 门</span>
