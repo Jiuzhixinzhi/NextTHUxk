@@ -189,15 +189,41 @@ export function layoutPreview(
       lane: ln.lane,
       lanes: ln.lanes,
       color: bc,
-      title: [b.label, b.teacher, !b.manual && b.seq && b.seq !== '0' ? '课序' + String(parseInt(b.seq, 10) || 0) : '', b.when ? displayTimeText(b.when) : ''].filter(Boolean).join(' · '),
+      // 块内不再画钟点行（方案 A2）：完整钟点只进 title，hover 可见
+      title: [
+        b.label,
+        b.teacher,
+        !b.manual && b.seq && b.seq !== '0' ? '课序' + String(parseInt(b.seq, 10) || 0) : '',
+        hm(b.begin) + '-' + hm(b.end),
+        b.when ? displayTimeText(b.when) : '',
+      ].filter(Boolean).join(' · '),
     };
   });
   return { A0, A1, H, blocks, undet, hasClock: raw.length > 0 };
 }
 
-export function axisHours(A0: number, A1: number): { top: number; label: string }[] {
-  const out: { top: number; label: string }[] = [];
-  for (let m = A0; m <= A1; m += 60) out.push({ top: Math.round((m - A0) * PV_PX_PER_MIN), label: hm(m) });
+/** 时间轴刻度（整点驱动；标签与背景网格线同源，杜绝两套节奏错位） */
+export interface AxisTick {
+  /** 刻度线 y（day body 内绝对定位；= round((at - A0) × PV_PX_PER_MIN)） */
+  top: number;
+  /** 标签 top：贴线但不压线（top - 6），首项钳到 ≥2 防被切一半 */
+  labelTop: number;
+  label: string;
+  /** 刻度分钟数（自午夜；each 的稳定 key） */
+  at: number;
+}
+
+/**
+ * 整点刻度：从 ceil(A0/60)×60 起每 60 分钟一条到 A1。
+ * 不再从 A0 起算——A0 可能是 30 分对齐（如 07:30），那样标签会落在半小时上、
+ * 与 08:00 整的网格节拍错位。
+ */
+export function axisHours(A0: number, A1: number): AxisTick[] {
+  const out: AxisTick[] = [];
+  for (let m = Math.ceil(A0 / 60) * 60; m <= A1; m += 60) {
+    const top = Math.round((m - A0) * PV_PX_PER_MIN);
+    out.push({ top, labelTop: Math.max(2, top - 6), label: hm(m), at: m });
+  }
   return out;
 }
 

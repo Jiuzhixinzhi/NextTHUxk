@@ -60,6 +60,13 @@
     });
   });
 
+  /** 整点刻度：轴标签与每天背景网格线共用同一份，保证节奏与首末一致 */
+  const axisTicks = $derived(axisHours(layout.A0, layout.A1));
+  /** 标签只画能整块放进网格的那几条：A1 是 30 分对齐（如 22:00 / 20:00），
+      末刻可能正好压在容器底边，硬画会出半截字。网格线仍用全量 ticks（超出被裁）。 */
+  const AXIS_LABEL_H = 10; // .nx-tta-hl 9px 字（line-height:1）+ 1px 余量
+  const axisLabels = $derived(axisTicks.filter((t) => t.labelTop + AXIS_LABEL_H <= layout.H));
+
   const previewLabel = $derived((() => {
     const p = draftStore.preview;
     if (p.kind === 'selected') return '当前已选';
@@ -183,14 +190,17 @@
   {:else}
     <div class="nx-tta">
       <div class="nx-tta-axis" style="height:{layout.H}px;">
-        {#each axisHours(layout.A0, layout.A1) as h (h.top)}
-          <span class="nx-tta-hl" style="top:{h.top}px;">{h.label}</span>
+        {#each axisLabels as t (t.at)}
+          <span class="nx-tta-hl" style="top:{t.labelTop}px;">{t.label}</span>
         {/each}
       </div>
       {#each dayNames as dn, di}
         <div class="nx-tta-day">
           <div class="nx-tta-day-h">{dn}</div>
           <div class="nx-tta-day-b" style="height:{layout.H}px;">
+            {#each axisTicks as t (t.at)}
+              <span class="nx-tta-line" style="top:{t.top}px;"></span>
+            {/each}
             {#each layout.blocks.filter((b) => b.day === di + 1) as b (b.key + '_' + b.begin + '_' + b.end)}
               {@const isOverlay = b.manual && b.overlap === true}
               {@const bh = Math.max(isOverlay ? 18 : 14, Math.round((b.end - b.begin) * 0.72) - 2)}
@@ -220,7 +230,7 @@
                     </span>
                   </div>
                 {:else}
-                  <div class="nx-tta-l">
+                  <div class="nx-tta-l" class:tight={bh < 38}>
                     {#if b.origin}
                       <span class="nx-tta-origin" style="background:{originColorOf(b)};">{b.origin}</span>
                     {/if}
@@ -228,10 +238,16 @@
                     {#if sub}
                       <span class="nx-tta-sub">{sub}</span>
                     {/if}
-                    {#if b.probLabel}
-                      <span class="nx-tt-prob" style="background:{b.bg};color:{b.color};">{b.probLabel}</span>
+                    {#if b.probLabel || b.week}
+                      <span class="nx-tta-bot">
+                        {#if b.probLabel}
+                          <span class="nx-tt-prob" style="background:{b.bg};color:{b.color};">{b.probLabel}</span>
+                        {/if}
+                        {#if b.week}
+                          <span class="nx-tta-week">{b.week}</span>
+                        {/if}
+                      </span>
                     {/if}
-                    <span class="nx-tta-tag">{hm(b.begin)}-{hm(b.end)}{b.week ? ' · ' + b.week : ''}</span>
                   </div>
                   <span
                     class="nx-tta-x"

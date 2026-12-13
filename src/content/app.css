@@ -1130,7 +1130,7 @@
 .nx-zy-modal-mask {
   position: fixed;
   inset: 0;
-  background: rgba(17, 21, 29, 0.32);
+  background: rgba(17, 21, 29, 0.38);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
@@ -1149,18 +1149,48 @@
 .nx-zy-modal-mask {
   z-index: 110;
 }
+/* 弹窗实心（用户定稿）：不再吃背后玻璃——透字会让正文与评分难以阅读 */
 .nx-modal,
 .nx-zy-modal {
   width: min(640px, 92vw);
   max-height: 82vh;
   display: flex;
   flex-direction: column;
-  background: var(--nx-glass-strong);
-  backdrop-filter: var(--nx-glass-blur-strong);
-  -webkit-backdrop-filter: var(--nx-glass-blur-strong);
-  box-shadow: var(--nx-lg-edge), 0 24px 80px rgba(16, 20, 32, 0.3);
+  background: #fff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(28, 39, 64, 0.08);
+  box-shadow: 0 24px 64px rgba(16, 20, 32, 0.22);
   border-radius: 20px;
   overflow: hidden;
+}
+/* 弹窗内半透明内嵌面 → 实心浅灰。只限弹窗后代：弹窗外的卡片/搜索框/顶栏保持玻璃。
+   逐类：.nx-sim-stat/.nx-sim-mode/.nx-tb-item（点评/模拟的内嵌卡）、
+   .nx-inp/.nx-sim-prob/.nx-zy-select（输入框与下拉）。 */
+.nx-modal .nx-sim-stat,
+.nx-modal .nx-sim-mode,
+.nx-modal .nx-tb-item,
+.nx-modal .nx-inp,
+.nx-modal .nx-sim-prob,
+.nx-modal .nx-zy-select,
+.nx-zy-modal .nx-sim-stat,
+.nx-zy-modal .nx-sim-mode,
+.nx-zy-modal .nx-tb-item,
+.nx-zy-modal .nx-inp,
+.nx-zy-modal .nx-sim-prob,
+.nx-zy-modal .nx-zy-select {
+  background: #f6f8fb;
+  border: 1px solid rgba(28, 39, 64, 0.06);
+}
+/* 上面这条对输入框也生效：焦点态描边照旧给强调色（.nx-inp:focus 与它同权重、在文件更前） */
+.nx-modal .nx-inp:focus,
+.nx-zy-modal .nx-inp:focus {
+  border-color: rgba(47, 107, 255, 0.5);
+}
+/* 内嵌统计卡原本用 inset 阴影当描边，改真描边后去掉，防双线 */
+.nx-modal .nx-sim-stat,
+.nx-zy-modal .nx-sim-stat {
+  box-shadow: none;
 }
 .nx-modal-head,
 .nx-zy-modal-head {
@@ -1397,14 +1427,18 @@
   width: 40px;
   flex-shrink: 0;
   position: relative;
+  /* A1 为 30 分对齐、未必是整点：末刻度可能落到容器外，按 overflow 裁掉
+     （不钳 labelTop——钳位只作用于首标签，保证首末逻辑一致） */
+  overflow: hidden;
 }
 .nx-tta-hl {
   position: absolute;
   right: 4px;
-  transform: translateY(-50%);
   font-size: 9px;
+  line-height: 1;
   color: var(--nx-faint);
-  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .nx-tta-day {
   flex: 1;
@@ -1419,15 +1453,25 @@
 }
 .nx-tta-day-b {
   position: relative;
-  background-image: repeating-linear-gradient(to bottom, transparent, transparent 0, rgba(28, 39, 64, 0.05) 0, rgba(28, 39, 64, 0.05) 1px, rgba(28, 39, 64, 0.02) 1px, rgba(28, 39, 64, 0.02) 60px);
   border-radius: 8px;
+  overflow: hidden;
+}
+/* 整点网格线：与轴标签同一份 ticks 驱动（组件内 each 渲染），
+   不在 CSS 里写死周期——两套节奏错位正是上一版的病根 */
+.nx-tta-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(28, 39, 64, 0.05);
+  pointer-events: none;
 }
 .nx-tta-b {
   position: absolute;
   border-radius: 6px;
   padding: 3px 5px;
-  font-size: 9.5px;
-  line-height: 1.25;
+  font-size: 11px;
+  line-height: 1.3;
   cursor: pointer;
   overflow: hidden;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
@@ -1438,7 +1482,12 @@
 .nx-tta-l {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
+  min-width: 0;
+}
+/* 块矮（bh < 38）时让出小字行：课名与底部概率/周次行不被裁 */
+.nx-tta-l.tight .nx-tta-sub {
+  display: none;
 }
 .nx-tta-origin {
   align-self: flex-start;
@@ -1455,22 +1504,35 @@
   white-space: nowrap;
 }
 .nx-tta-sub {
-  font-size: 8.5px;
+  font-size: 9.5px;
   color: var(--nx-ink-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nx-tta-tag {
-  font-size: 8px;
-  opacity: 0.75;
+/* 底部一行：概率左、周次右（没有概率时周次仍贴右） */
+.nx-tta-bot {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  justify-content: space-between;
+  min-width: 0;
+}
+.nx-tta-week {
+  margin-left: auto;
+  font-size: 8.5px;
+  color: var(--nx-ink-soft);
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .nx-tt-prob {
-  font-size: 8.5px;
+  font-size: 9.5px;
   font-weight: 700;
   border-radius: 3px;
   padding: 0 3px;
-  align-self: flex-start;
+  white-space: nowrap;
 }
 .nx-tta-x {
   position: absolute;

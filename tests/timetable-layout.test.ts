@@ -1,8 +1,9 @@
 // ═══════════════════════════════════════════════════════════════
 // NextTHUxk — 课表预览布局测试：占用覆盖层（不挤占课程分道）+ overlap 标记
+// + 整点轴刻度 + 块 title（hover 看钟点）
 // ═══════════════════════════════════════════════════════════════
 import { describe, expect, it } from 'vitest';
-import { layoutPreview } from '../src/lib/domain/timetable-layout';
+import { axisHours, layoutPreview } from '../src/lib/domain/timetable-layout';
 import type { Course, ManualEvent } from '../src/lib/domain/types';
 
 const metaOf = () => ({ color: '', probLabel: '', bg: '' });
@@ -121,6 +122,43 @@ describe('layoutPreview 块键（day/tag 维度）', () => {
     const blocks = layout.blocks.filter((b) => !b.manual);
     expect(blocks).toHaveLength(2);
     expect(new Set(blocks.map((b) => b.when)).size).toBe(2);
+  });
+});
+
+describe('axisHours 整点刻度（轴标签与网格线同源）', () => {
+  it('A0 已是整点：首刻度 top=0、labelTop 钳到 2（08:00 不被切一半）', () => {
+    const t = axisHours(480, 1305);
+    expect(t[0]).toEqual({ top: 0, labelTop: 2, label: '08:00', at: 480 });
+  });
+
+  it('A0 是半整点（07:30）：首刻度落在 08:00，标签贴线不压线', () => {
+    const t = axisHours(450, 1305);
+    // (480-450)×0.72 = 21.6 → 22；labelTop = 22-6 = 16
+    expect(t[0]).toEqual({ top: 22, labelTop: 16, label: '08:00', at: 480 });
+  });
+
+  it('每 60 分钟一条，末项不超过 A1（A1 非整点时末刻不越过它）', () => {
+    const ticks = axisHours(480, 1305);
+    for (let i = 1; i < ticks.length; i++) expect(ticks[i]!.at - ticks[i - 1]!.at).toBe(60);
+    expect(ticks[ticks.length - 1]!.at).toBeLessThanOrEqual(1305);
+    // 08:00–21:00 共 14 条：A1=21:45 非整点，22:00 不画（真实容器里末刻超出即被裁掉）
+    expect(ticks).toHaveLength(14);
+    expect(ticks[ticks.length - 1]!.label).toBe('21:00');
+  });
+
+  it('labelTop 恒 ≥2（任何 A0 都不出现负值/半字）', () => {
+    for (const A0 of [450, 480, 495, 510, 0]) {
+      for (const t of axisHours(A0, A0 + 600)) expect(t.labelTop).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
+describe('layoutPreview 块 title（块内不画时间行，hover 看完整钟点）', () => {
+  it('title 含课名/教师/课序/钟点区间/大节文本', () => {
+    const rows: Course[] = [{ code: 'A', seq: '1', name: '甲', credits: 4, teacher: '张三', time: '1-2(1-8周)' }];
+    const b = layoutPreview(rows, metaOf).blocks[0]!;
+    // 1-2 = 周一第2大节；4cr 按 2 小节收短 → 09:50–11:25；大节文本沿用 displayTimeText
+    expect(b.title).toBe('甲 · 张三 · 课序1 · 09:50-11:25 · 1-2大节(1-8周)');
   });
 });
 
