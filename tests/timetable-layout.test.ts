@@ -162,19 +162,52 @@ describe('layoutPreview 块 title（块内不画时间行，hover 看完整钟�
   });
 });
 
-describe('layoutPreview 块元数据（学分 / 周次标注）', () => {
-  it('学分进块；仅非全周/1-16周标注周次', () => {
+describe('layoutPreview 块元数据（学分 / 周次原文）', () => {
+  it('学分进块；周次原样保留（全周 / 1-16周 不再归一为空串）', () => {
     const rows: Course[] = [
       { code: 'A', seq: '1', name: '甲', credits: 4, teacher: '张三', time: '1-2(1-8周)' },
       { code: 'B', seq: '1', name: '乙', credits: 3, time: '1-2(全周)' },
       { code: 'C', seq: '1', name: '丙', credits: 2, time: '3-2(1-16周)' },
+      { code: 'D', seq: '1', name: '丁', credits: 2, time: '5-2(单周)' },
     ];
     const layout = layoutPreview(rows, metaOf);
-    const bA = layout.blocks.find((b) => b.code === 'A')!;
-    expect(bA.credits).toBe(4);
-    expect(bA.teacher).toBe('张三');
-    expect(bA.week).toBe('1-8周');
-    expect(layout.blocks.find((b) => b.code === 'B')!.week).toBe('');
-    expect(layout.blocks.find((b) => b.code === 'C')!.week).toBe('');
+    const byCode = (c: string) => layout.blocks.find((b) => b.code === c)!;
+    expect(byCode('A').credits).toBe(4);
+    expect(byCode('A').teacher).toBe('张三');
+    expect(byCode('A').week).toBe('1-8周');
+    // 用户实测缺陷：全周/1-16周 被 needsWeekLabel 吞成 ''，块内只剩概率
+    expect(byCode('B').week).toBe('全周');
+    expect(byCode('C').week).toBe('1-16周');
+    expect(byCode('D').week).toBe('单周');
+  });
+
+  it('同一大节拆周段（1-2(1-9周),1-2(10-16周)）：合并成一段，周次不重复', () => {
+    // parseTimeSlots 已按 day+slot 取并集（mergeWeek），布局层再按 key 兜一层：
+    // 两处都不得产出「1-16周,1-16周」式的重复文本
+    const layout = layoutPreview([course('A', '1-2(1-9周),1-2(10-16周)')], metaOf);
+    const blocks = layout.blocks.filter((b) => !b.manual);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.week).toBe('1-16周');
+  });
+
+  it('钟点课两段周次：布局层合并得 1-9周,10-16周', () => {
+    // 钟点 span 的 tag 即钟点串 → 同起止生成同 key，走 layoutPreview 的 when/week 并集分支
+    const ext: Course = {
+      code: 'PK10003',
+      seq: '1',
+      name: '外校课',
+      credits: 2,
+      time: '',
+      note: '周一 08:00-09:40(1-9周);周一 08:00-09:40(10-16周)',
+    };
+    const layout = layoutPreview([ext], metaOf);
+    const blocks = layout.blocks.filter((b) => !b.manual);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]!.week).toBe('1-9周,10-16周');
+  });
+
+  it('week 缺失（占用无周次）→ 空串，块内只留概率', () => {
+    const layout = layoutPreview([me(1, 1, '10:00', '11:00')], metaOf);
+    expect(layout.blocks.find((b) => b.manual)!.week).toBe('');
   });
 });

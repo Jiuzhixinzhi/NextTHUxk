@@ -189,10 +189,16 @@
     <div class="nx-st">选课后自动生成预览；无固定时段的课程列在下方</div>
   {:else}
     <div class="nx-tta">
-      <div class="nx-tta-axis" style="height:{layout.H}px;">
-        {#each axisLabels as t (t.at)}
-          <span class="nx-tta-hl" style="top:{t.labelTop}px;">{t.label}</span>
-        {/each}
+      <!-- 轴列外包一层「空表头 + 轴体」，与 .nx-tta-day 的 .nx-tta-day-h + .nx-tta-day-b 同构：
+           空表头与「周一」同 class、同文字（visibility:hidden 仍占位），两列 body 原点因此重合。
+           原先轴直接作为 flex 兄弟，缺一个表头高度，标签整体高出网格一条 -->
+      <div class="nx-tta-axis-col">
+        <div class="nx-tta-day-h" aria-hidden="true">{dayNames[0]}</div>
+        <div class="nx-tta-axis" style="height:{layout.H}px;">
+          {#each axisLabels as t (t.at)}
+            <span class="nx-tta-hl" style="top:{t.labelTop}px;">{t.label}</span>
+          {/each}
+        </div>
       </div>
       {#each dayNames as dn, di}
         <div class="nx-tta-day">

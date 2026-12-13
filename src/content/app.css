@@ -1461,6 +1461,15 @@
   display: flex;
   overflow-x: auto;
 }
+/* 轴列 = 空表头（.nx-tta-day-h，与每天的星期名同 class 同高）+ 轴体：
+   两列子结构同构，body 原点才重合——标签与网格线共用一份 ticks 之外，
+   容器原点也必须同源（上一版轴缺表头，整体高出一条） */
+.nx-tta-axis-col {
+  width: 40px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
 .nx-tta-axis {
   width: 40px;
   flex-shrink: 0;
@@ -1488,6 +1497,12 @@
   color: var(--nx-ink-soft);
   text-align: center;
   padding: 2px 0 6px;
+}
+/* 轴列的空表头：内容就是每天表头的同一份汉字（visibility:hidden 仍占位），
+   字体回退与行高盒因此在两侧逐像素一致——不靠任何 px 常量补偿表头高度。
+   用 &nbsp; 不行：它是西文字符，CJK 表头走回退字体，line-height:normal 的行盒可能差几像素 */
+.nx-tta-axis-col .nx-tta-day-h {
+  visibility: hidden;
 }
 .nx-tta-day-b {
   position: relative;

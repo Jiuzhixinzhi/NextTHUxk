@@ -2,7 +2,7 @@
 // NextTHUxk — 课表预览时间轴布局（纯函数：重叠分道 + 轴伸缩）
 // ═══════════════════════════════════════════════════════════════
 import type { Course, ManualEvent } from './types';
-import { DAY_NAMES, PV_AXIS_BEGIN, PV_AXIS_END, PV_PX_PER_MIN, displayTimeText, hm, needsWeekLabel, originOf, pvToMin, spansOf, SLOT_NAMES } from './time';
+import { DAY_NAMES, PV_AXIS_BEGIN, PV_AXIS_END, PV_PX_PER_MIN, displayTimeText, hm, originOf, pvToMin, spansOf, SLOT_NAMES } from './time';
 
 export interface PreviewBlock {
   key: string;
@@ -21,7 +21,7 @@ export interface PreviewBlock {
   manual: boolean;
   /** 学分（块内小字 `4cr · 1(教师)` 用） */
   credits: number;
-  /** 需标注的周次（全周/1-16周 已归一为空串，不标） */
+  /** 周次原文（全周 / 1-16周 / 1-8周 / 单双周…原样保留；缺失为空串，块内不显） */
   week: string;
   /** 占用块专属：同日与任一课程块时间相交 → 渲染为全宽覆盖层（不拦截课程交互） */
   overlap?: boolean;
@@ -100,7 +100,7 @@ export function layoutPreview(
       bg: meta.bg,
       manual: (c as ManualEvent).manual === true,
       credits: c.credits || 0,
-      week: needsWeekLabel(week) ? week : '',
+      week: String(week || '').trim(),
       id: (c as ManualEvent).id,
       code: c.code,
       seq: c.seq || '0',
