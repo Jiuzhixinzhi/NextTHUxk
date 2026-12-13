@@ -17,7 +17,7 @@ import {
   fetchCourseDetail,
   fetchLevelTable,
   fetchQueueData,
-  fetchSelectedCourses,
+  fetchSelectedCoursesDetailed,
 } from '../api/records';
 import { applyVolunteer } from '../api/volunteers';
 import { dropCourse, submitCourse, changeVolunteer } from '../api/write';
@@ -130,7 +130,14 @@ async function reenterXkRoot(): Promise<boolean> {
  *  不打扰（confirmed 缓存命中本就零弹窗），缺志愿号的补问统一由 launch 后台尾部
  *  `resolveZyMissing`（zy.svelte.ts，withModal=true）负责，避免动作后多次弹窗。 */
 export async function refreshSelected(withModal = true): Promise<void> {
-  const selected = await fetchSelectedCourses(ctx());
+  const fetched = await fetchSelectedCoursesDetailed(ctx());
+  const selected = fetched.rows;
+  // 异常空页（会话失效/解析失败）不是「用户没选课」：保留现有已选，别把卡片洗成未选。
+  // 这是写 API 轮询可信的前置——失败刷新若洗空，假失败会连带丢展示状态。
+  if (!selected.length && !fetched.ok && session.allCourses.some(c => c.selected)) {
+    console.warn(TAG, 'refreshSelected: 已选页异常且无行 → 保留现有已选（不洗空）');
+    return;
+  }
   const selMap: Record<string, Course> = {};
   selected.forEach(s => {
     selMap[keyOf(s.code, s.seq)] = s;
@@ -222,12 +229,6 @@ export async function doDropCourse(code: string, seq: string): Promise<{ ok: boo
   return { ok: res.ok, msg: res.msg };
 }
 
-export async function doChangeVolunteer(code: string, seq: string, targetZy: number): Promise<{ ok: boolean; msg: string }> {
-  const res = await changeVolunteer(ctx(), code, seq, targetZy);
-  if (res.ok) await refreshSelected(false);
-  return { ok: res.ok, msg: res.msg };
-}
-
 // ─── 单课动作互斥（同一课班在途动作拒绝重入）────────────────────
 
 /** 在途单课动作键（组件据此禁用按钮）：候选队列/课表预览历史上没有守卫，
@@ -236,6 +237,27 @@ export const courseActionBusy = $state({ keys: [] as string[] });
 
 export function isCourseActionBusy(code: string, seq: string): boolean {
   return courseActionBusy.keys.includes(keyOf(code, seq));
+}
+
+/** 志愿调整（已选课 ▲/▼）：键级互斥（连点不并发提交）+ 无论成败都回读已选。
+ *  失败也可能是「假失败」（响应判不出但服务端已改），成功也必须让卡片离开旧档位；
+ *  成功文案带「第X志愿 → 第Y志愿」，失败透传 observed/原因。 */
+export async function doChangeVolunteer(code: string, seq: string, targetZy: number): Promise<{ ok: boolean; msg: string }> {
+  const k = keyOf(code, seq);
+  if (courseActionBusy.keys.includes(k)) return { ok: false, msg: '上一次志愿调整还在确认中，请稍候' };
+  courseActionBusy.keys = [...courseActionBusy.keys, k];
+  try {
+    const row = session.allCourses.find(c => keyOf(c.code, c.seq) === k);
+    const prevZy = Number(row?.zy) || 0;
+    const fromZy = row && !row.zyPri && prevZy > 0 ? prevZy : 0;
+    const res = await changeVolunteer(ctx(), code, seq, targetZy);
+    // 无论 ok/失败都校准（轮询 + 已选回读是唯一权威口径；异常空页时 refreshSelected 会保留旧数据）
+    await refreshSelected(false).catch(() => {});
+    if (!res.ok) return { ok: false, msg: res.msg };
+    return { ok: true, msg: fromZy > 0 && fromZy !== targetZy ? `第${fromZy}志愿 → 第${targetZy}志愿` : `志愿已调整为第${targetZy}志愿` };
+  } finally {
+    courseActionBusy.keys = courseActionBusy.keys.filter(x => x !== k);
+  }
 }
 
 /** 退选/退队流程（确认文案 + 互斥 + 结果 toast）：课程卡 / 候选队列 / 课表预览共用

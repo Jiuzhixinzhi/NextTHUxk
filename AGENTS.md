@@ -37,9 +37,10 @@ src/
    │                       # preview（join 池行）· timetable-layout（分道几何）· probability（级联/卷积）·
    │                       # draft（构建/差量 diff）· plancov（培养方案覆盖）· pool（池合并单接缝）·
    │                       # card-model（courseCardModel 视图模型）· backfill（回填纯核）· zy（志愿号分配）· match
+   │                       # · xk-response（写响应分派：showMsg 通知/成功拒绝/未确认 + 课序拼写）
    ├─ api/                 # 服务端 IO：dept（院系码）· search（serverSearch/风暴护栏/tabSearch 兜底）· records
    │                       # （已选/候补/一级课表/分类属性/课余量/详情）· volunteers（BR/Ty 定向拉取）·
-   │                       # write（token 链/REJECT_RE/pollUntil/选退课/志愿调整）
+   │                       # write（token 链/pollUntil/选退课/志愿调整）
    ├─ reviews/             # THU选课社区 SWR 索引 + 三级匹配 + 点评实时拉取（fail-soft，CC BY-NC 署名）
    ├─ update/              # GitHub Releases 检查 + 检查点窗口（volNeedsRefresh/volWindowStart/nextVolCheckpoint）
    └─ stores/              # *.svelte.ts（runes 状态 + 编排）：
@@ -58,7 +59,7 @@ src/
 2. **GBK 双向契约**：中文查询参数必须经 `gbkPercentEncode`（net/gbk.ts）编码（p_kcm / p_zjjsxm / pathContent，UTF-8 直发 0 行）；响应解码用 `decodeBest` / `fetchPageDual`+`pickDecoded`，不得假定单编码。**gbk-table.ts 勿手改**（改 gbk.js 数据后由 node 运行时导出重生；表条目与 b64 半表长度必须一致——历史 Bug：正则截取多了 5 个字符导致整表错位）。
 3. **风暴护栏**（api/search.ts `serverSearchStorm`）：精确课号只探 1 页；≤25 页全量，>25 只探 5 页；5 并发 + 30ms×槽位错峰；定向志愿补拉 `p_kch` 限 4 门/次（本批优先、池内旧行分批补）——严禁加深深页探测（历史教训：25 连发打满代理 token）。
 4. **一次性 token 链**（api/write.ts `fetchFormSubmit`）：排队二段提交必须从第一段响应 HTML 提取新 token（旧 token 已消耗）；缺新 token 显式报错，不得复用。
-5. **不假成功**：选/退/调提交后必须轮询已选/候补列表确认（pollUntil）；拒绝判定走 `REJECT_RE` 字典；唯一例外 `changeVolunteer`（固定 1000ms）。
+5. **不假成功**：选/退/调提交后必须轮询已选/候补列表确认（pollUntil）；拒绝判定优先看响应里的 `showMsg` 通知文本，仅通知缺失时才回退整页 `REJECT_RE` 字典——`changeZY` 成功页正文常驻「您的选课学分上限为…」模板，整页判必误伤（志愿调整「从未成功」的根因）；changeZY 无明确通知时一律按 unknown 处理，由轮询回读已选表的权威志愿格确认。
 6. **reviews 铁律**：全程 fail-soft；点评正文只实时拉取不本地囤积；保留「THU选课社区」署名与 CC BY-NC 4.0 声明。
 7. **UI 约束**：全部样式进 `content/app.css`（组件内不再写 `<style>`——Svelte `<style>` 会被提取为独立 CSS 文件，脱离 Shadow 内联注入）；液态玻璃统一用 `--nx-glass*`/`--nx-lg-*` 变量 + App 内 SVG `#lg-refract` 滤镜；HTML 转义由 Svelte 模板承担（无手动 innerHTML 拼接）。
 8. **兼容底线**：Firefox **128+**（manifest gecko strict_min_version；Tailwind 4 的 CSS 基线）；无 ES module content script（单 IIFE）；chrome.storage 等 API 须同时兼容 Chrome callback 与 Firefox Promise 形态（参考 `NX.store`/`store.ts`）。

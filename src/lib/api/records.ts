@@ -11,6 +11,7 @@ import { gbkPercentEncode } from '../net/gbk';
 import { isSportsCourse } from '../domain/flags';
 import { creditsOf } from '../domain/credits';
 import { parseZyCellText, scanZyCells, unrecognizedZyCellTexts } from '../domain/zy';
+import { isXkDeadHtml } from './search';
 
 // ─── 已选课程 ─────────────────────────────────────────────────
 
@@ -67,11 +68,37 @@ export function selectedCourseFromCells(code: string, seq: string, cells: readon
   return out;
 }
 
-export async function fetchSelectedCourses(ctx: Ctx): Promise<Course[]> {
-  if (!ctx.isZhjwxk) return [];
+export interface SelectedFetchOptions {
+  /** 权威模式（写 API 轮询回读）：不落一级课表兜底；异常/空页一律返回 []，
+   *  读数只来自已选表本身——「读不到」比「读到课表推断」可信。 */
+  authoritativeOnly?: boolean;
+}
+
+/** 已选表抓取结果：ok=false 表示「本次不是可信快照」（会话死页/解析失败/一级课表兜底），
+ *  调用方据此保留旧已选，别把异常空页当成「用户没选课」把卡片洗空 */
+export interface SelectedFetchResult {
+  rows: Course[];
+  ok: boolean;
+}
+
+/** 已选表结构证据：表头 trr 行或删除 radio——空表但结构在才算「真的没选课」 */
+const looksLikeSelectedList = (html: string): boolean =>
+  /<tr[^>]*class=["']?trr[12]/i.test(html) || /name="p_del_id"/i.test(html);
+
+export async function fetchSelectedCourses(ctx: Ctx, opts: SelectedFetchOptions = {}): Promise<Course[]> {
+  return (await fetchSelectedCoursesDetailed(ctx, opts)).rows;
+}
+
+export async function fetchSelectedCoursesDetailed(ctx: Ctx, opts: SelectedFetchOptions = {}): Promise<SelectedFetchResult> {
+  const authoritativeOnly = !!opts.authoritativeOnly;
+  if (!ctx.isZhjwxk) return { rows: [], ok: false };
   const { SEM, BASE } = ctx;
   try {
     const html = await fetchPage(BASE + '/xkBks.vxkBksXkbBs.do?m=yxSearchTab&p_xnxq=' + SEM + '&tokenPriFlag=yx&_t=' + Date.now());
+    if (isXkDeadHtml(html)) {
+      console.warn(TAG, '已选页异常（会话失效/死页）→ 本次结果不采信');
+      return { rows: [], ok: false };
+    }
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const zyMap: Record<string, SelectedZyInfo> = {};
     const zyRe = /\[\s*"(\d+),(\d+)"\s*,\s*"(\d+)"\s*,\s*"(\d+)"\s*,\s*"([^"]*)"\s*,\s*"[^"]*"\s*\]/g;
@@ -96,16 +123,26 @@ export async function fetchSelectedCourses(ctx: Ctx): Promise<Course[]> {
     });
     console.log(TAG, 'selected courses:', selected.length);
     if (!selected.length) {
+      if (!looksLikeSelectedList(html)) {
+        // 空页且无表格结构 = 解析失败/异常页（不是真的空）：调用方保留旧已选
+        console.warn(TAG, 'yxSearchTab 空页且无表格结构 → 视为解析失败，不采信');
+        return { rows: [], ok: false };
+      }
+      if (authoritativeOnly) return { rows: [], ok: true };
+      // 已知现象：已选表偶发空表而课表仍有课（补退选/页面同步间隙）→ 一级课表兜底。
+      // 兜底行缺志愿号（fromLevelTable），故 ok=false：不是已选表的权威快照
       console.warn(TAG, 'yxSearchTab empty → falling back to level table');
-      return await fallbackSelectedFromLevelTable(ctx);
+      const fb = await fallbackSelectedFromLevelTable(ctx).catch(() => [] as Course[]);
+      return { rows: fb, ok: fb.length === 0 };
     }
-    return selected;
+    return { rows: selected, ok: true };
   } catch (e) {
     console.warn(TAG, 'fetch selected:', e);
+    if (authoritativeOnly) return { rows: [], ok: false };
     try {
-      return await fallbackSelectedFromLevelTable(ctx);
+      return { rows: await fallbackSelectedFromLevelTable(ctx), ok: false };
     } catch {
-      return [];
+      return { rows: [], ok: false };
     }
   }
 }
