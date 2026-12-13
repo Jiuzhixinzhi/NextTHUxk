@@ -247,7 +247,7 @@
                     {#if b.probLabel || b.week}
                       <span class="nx-tta-bot">
                         {#if b.probLabel}
-                          <span class="nx-tt-prob" style="background:{b.bg};color:{b.color};">{b.probLabel}</span>
+                          <span class="nx-tt-prob" style="color:{b.color};">{b.probLabel}</span>
                         {/if}
                         {#if b.week}
                           <span class="nx-tta-week">{b.week}</span>

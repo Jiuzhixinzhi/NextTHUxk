@@ -189,27 +189,6 @@
 .nx-search:focus {
   box-shadow: var(--nx-lg-edge), 0 0 0 3px rgba(47, 107, 255, 0.12);
 }
-/* 搜索加载态：输入框下方常驻 16px 状态行（隐藏时仍占位，列表不因出现/消失而跳动）。
-   右侧 34px 内边距已被清空「×」占用，指示只走下方，不抢输入框右侧。 */
-.nx-search-busy {
-  height: 16px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 14px;
-  font-size: 10.5px;
-  color: var(--nx-faint);
-  visibility: hidden;
-}
-.nx-search-busy.on {
-  visibility: visible;
-}
-.nx-search-busy .nx-spin {
-  width: 10px;
-  height: 10px;
-  border-width: 1.5px;
-  flex: none;
-}
 .nx-inp {
   background: rgba(255, 255, 255, 0.6);
   border: 1px solid var(--nx-line);
@@ -355,20 +334,29 @@
   height: 16px;
 }
 
-/* 新一轮查询在途、下方仍是上一批结果：细提示留在列表工具条上方，不遮挡卡片 */
+/* 新一轮查询在途、下方仍是上一批结果：升为 sticky 横幅（用户反馈细字不显眼，
+   而且联想下拉展开时会盖住列表顶部——横幅贴顶并带描边，状态始终在可见区）。
+   左侧留出卡片区：横幅宽度随列表，卡片滚动时从它下方穿过。 */
 .nx-list-busy {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 2px 4px;
+  margin-bottom: 6px;
+  padding: 5px 10px;
+  border: 1px solid rgba(47, 107, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(47, 107, 255, 0.08);
   font-size: 11px;
   line-height: 1.5;
-  color: var(--nx-faint);
+  color: #1d4ed8;
 }
 .nx-list-busy .nx-spin {
-  width: 10px;
-  height: 10px;
-  border-width: 1.5px;
+  width: 12px;
+  height: 12px;
+  border-width: 1.6px;
   flex: none;
 }
 
@@ -1563,28 +1551,31 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 底部一行：概率左、周次右（没有概率时周次仍贴右） */
+/* 底部一行：左对齐两列（概率固定列宽 + 周次紧随）。
+   用户反馈：space-between 把「全周」顶到块最右，与块内其他左起文字不成一列，视觉别扭；
+   概率胶囊的底色也与块本身着色重复，去掉只留加粗与概率色。 */
 .nx-tta-bot {
   display: flex;
   align-items: center;
-  gap: 3px;
-  justify-content: space-between;
+  gap: 5px;
+  justify-content: flex-start;
   min-width: 0;
 }
 .nx-tta-week {
-  margin-left: auto;
   font-size: 8.5px;
   color: var(--nx-ink-soft);
-  opacity: 0.8;
+  opacity: 0.85;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
+/* 固定列宽（略宽于「100%」）：各块之间「周次」的起始 x 因此大致对齐；极窄块优先保概率 */
 .nx-tt-prob {
+  flex: none;
+  min-width: 28px;
   font-size: 9.5px;
   font-weight: 700;
-  border-radius: 3px;
-  padding: 0 3px;
   white-space: nowrap;
 }
 .nx-tta-x {
@@ -1743,6 +1734,25 @@
 .nx-suggest.show {
   opacity: 1;
   pointer-events: all;
+}
+/* 联想下拉顶部的搜索状态行：关键词语义变更后在途时渲染，状态跟着下拉走，
+   不会像列表横幅那样被拉长的联想列表盖住（用户反馈）。节点只在 searching 时出现，
+   role=status 因此只在真→假切换播报一次，键入不重复播报。 */
+.nx-sg-busy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 11px;
+  color: #1d4ed8;
+  background: rgba(47, 107, 255, 0.06);
+  border-bottom: 1px solid rgba(47, 107, 255, 0.12);
+}
+.nx-sg-busy .nx-spin {
+  width: 12px;
+  height: 12px;
+  border-width: 1.6px;
+  flex: none;
 }
 .nx-sg-item {
   display: flex;

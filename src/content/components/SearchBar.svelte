@@ -121,20 +121,20 @@
       >
     {/if}
   </div>
-  <!-- 搜索加载态：常驻 16px 高（visibility 占位，避免出现/消失时列表跳动）。
-       role=status 只在 busy 切换时播报一次，键入不重复播报（文案静态）。 -->
-  <div class="nx-search-busy" class:on={busy} role="status" aria-live="polite">
-    {#if busy}
-      <span class="nx-spin"></span>
-      <span>{session.launching ? '正在加载课表…搜索随后返回' : '正在搜索…'}</span>
-    {/if}
-  </div>
   {#if suggestOpen}
     <div
       class="nx-suggest show"
       style="position:absolute;top:42px;left:0;right:0;"
       onpointerdown={(e) => e.preventDefault()}
     >
+      <!-- 状态行进下拉顶部：列表被拉长时它也盖不住自己（用户反馈）；
+           节点仅在 searching 时渲染，role=status 于是只在搜索开始/结束时播报一次 -->
+      {#if search.searching}
+        <div class="nx-sg-busy" role="status" aria-live="polite">
+          <span class="nx-spin"></span>
+          正在搜索「{search.q.trim()}」…
+        </div>
+      {/if}
       {#each items as c, i (i)}
         {@const h = hlParts(c.name, search.q.trim().toLowerCase())}
         <div

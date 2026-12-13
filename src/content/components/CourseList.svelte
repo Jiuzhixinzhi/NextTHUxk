@@ -97,8 +97,14 @@
       <div class="nx-st err" style="text-align:center;padding:8px 0 2px;font-size:11px;">{st.error}</div>
     {/if}
     {#if st.searching && visibleRows.length}
-      <!-- 有旧结果 + 新一轮在途：保留旧列表（不闪白），只加一条细提示说明下方是上一批 -->
-      <div class="nx-list-busy"><span class="nx-spin"></span><span>正在搜索…（下方为上一批结果）</span></div>
+      <!-- 有旧结果 + 新一轮在途：保留旧列表（不闪白），横幅说明下方是上一批。
+           用户反馈原来的细字提示不显眼，且联想下拉展开时会盖住列表顶部——
+           横幅 sticky 贴顶（z-index 2），并带上当前关键词。
+           不加 role=status：文案随键入变化，会被反复播报（播报交给联想下拉里那条静态行）。 -->
+      <div class="nx-list-busy">
+        <span class="nx-spin"></span>
+        <span>正在搜索{st.q.trim() ? '「' + st.q.trim() + '」' : ''}…（下方为上一批结果）</span>
+      </div>
     {/if}
     <div class="nx-list-tools">
       <span>共 {visibleRows.length} 门</span>
@@ -107,7 +113,8 @@
       <span style="color:var(--nx-faint);">·</span>
       <button type="button" class="nx-list-tool" onclick={() => setAllExpand(false)}>全部收起</button>
     </div>
-    <div bind:this={listEl}>
+    <!-- 在途时旧卡片整体变淡：一眼区分「上一批」；仅视觉，不阻断点击/滚动 -->
+    <div bind:this={listEl} style="opacity:{st.searching ? 0.55 : 1};transition:opacity .15s;">
       {#each visibleRows as c (keyOf(c.code, c.seq))}
         <div class="nx-card-holder" data-code={c.code} data-seq={c.seq || '0'}>
           <CourseCard course={c} {conflictSpans} />
