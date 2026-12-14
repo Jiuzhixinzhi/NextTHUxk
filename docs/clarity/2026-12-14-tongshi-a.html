@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>通识课组标签 · 方案 A（统一中性）</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --amber:#ff9f1a; --red:#ee4d4d; --paper:#eef1f6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;color:var(--ink);background:var(--paper);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;background:
+    radial-gradient(620px 430px at 8% 2%, rgba(47,107,255,.14), transparent 62%),
+    radial-gradient(540px 400px at 94% 22%, rgba(139,92,246,.11), transparent 60%),
+    radial-gradient(680px 460px at 46% 108%, rgba(7,193,96,.06), transparent 64%);}
+  .page{position:relative;max-width:660px;margin:0 auto;padding:20px 14px 44px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#2f6bff,#8b5cf6);box-shadow:0 0 0 2px rgba(47,107,255,.14)}
+  h1{font-size:19px;line-height:1.35;margin:10px 0 6px;font-weight:800}
+  .tagA{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#2f6bff,#6d5cf6);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 14px;font-size:12.5px;line-height:1.7;color:var(--soft)}
+  .lede b{color:var(--ink)}
+
+  .card{background:rgba(255,255,255,.55);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06), 0 8px 32px rgba(28,39,64,.12);
+    border-radius:14px;padding:9px 11px;margin-bottom:9px;display:flex;flex-direction:column;gap:5px}
+  .crow{display:flex;align-items:center;gap:8px;min-width:0}
+  .cname{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .code{font-size:10.5px;color:var(--faint);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+  .headright{margin-left:auto;display:flex;align-items:center;gap:4px;flex:none}
+  .badge{border:none;border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:700;white-space:nowrap}
+  .badge.score{background:rgba(7,193,96,.14);color:#07994f}
+  .badge.tb{background:rgba(7,193,96,.14);color:#07994f}
+  .chev{font-size:10px;color:var(--faint)}
+  .tags{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+  .tag{font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(28,39,64,.05);color:var(--soft);white-space:nowrap}
+  .tag.sel{color:var(--green);background:rgba(7,193,96,.13)}
+  .tag.ts{background:rgba(28,39,64,.06);color:#3f4a5a;font-weight:700}
+  .tag.ts b{color:var(--ink);font-weight:800}
+  .tagline-soft{font-size:10px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .cap{height:16px;border-radius:8px;background:rgba(7,193,96,.12);overflow:hidden;position:relative}
+  .cap i{position:absolute;inset:0;width:42%;background:rgba(7,193,96,.3)}
+  .cap span{position:relative;font-size:9.5px;font-weight:700;color:#07994f;padding-left:7px;line-height:16px}
+  .acts{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--soft)}
+  .btn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:10.5px;font-weight:600;color:var(--ink);font-family:inherit}
+  .sig{font-size:10px;color:var(--soft)}
+  .prob{background:rgba(7,193,96,.14);border:none;border-radius:8px;padding:3px 8px;font-size:10.5px;font-weight:800;color:#07994f;font-family:inherit}
+  .vol{width:20px;height:19px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.5);color:var(--soft);font-size:9px;display:flex;align-items:center;justify-content:center}
+  .drop{background:rgba(238,77,77,.1);border:none;border-radius:8px;padding:3px 9px;font-size:10.5px;font-weight:600;color:var(--red)}
+
+  .note{margin-top:6px;background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.7;color:var(--soft)}
+  .note b{color:var(--ink)}
+  .key{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 10px;font-size:11px;color:var(--soft)}
+  @media(max-width:420px){.page{padding:16px 10px 36px}.tagline-soft{display:none}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 课程卡（展开态）</div>
+  <h1><span class="tagA">方案 A</span>通识课组用一枚中性标签，写在「已选」之后</h1>
+  <p class="lede">
+    只有通识课才出现，统一灰蓝底、<b>通识 · 组名</b>格式；四组共用一种颜色，不跟概率红黄绿、也不跟校评/社区徽章抢注意力。
+    位置在标签行「已选/已满」之后、教师·时间之前——扫读顺序是：状态 → 课组 → 谁上的/什么时候。
+  </p>
+
+  <div class="key"><span class="tag ts">通识 · <b>人文</b></span><span>← 标签长相（四种课组同一底色，只换文字）</span></div>
+
+  <div class="card">
+    <div class="crow">
+      <span class="cname">中国哲学简史</span><span class="code">10641023</span>
+      <span class="headright"><span class="badge score">校评 6.6<i style="font-style:normal;font-weight:400;opacity:.8"> · 48人</i></span><span class="badge tb">★4.4 · 9评</span><span class="chev">▾</span></span>
+    </div>
+    <div class="tags"><span class="tag sel">已选</span><span class="tag ts">通识 · <b>人文</b></span><span class="tagline-soft">王强 · 1课序 · 周一·3大节</span></div>
+    <div class="cap"><i></i><span>42/60 · 已选 42</span></div>
+    <div class="acts"><span class="btn">简介</span><span class="sig">第1志愿 · 任选</span><span class="prob">100%</span><span class="vol">▲</span><span class="vol">▼</span><span class="drop">退选</span></div>
+  </div>
+
+  <div class="card">
+    <div class="crow">
+      <span class="cname">经济学原理</span><span class="code">10730011</span>
+      <span class="headright"><span class="badge score">校评 6.1<i style="font-style:normal;font-weight:400;opacity:.8"> · 96人</i></span><span class="chev">▾</span></span>
+    </div>
+    <div class="tags"><span class="tag ts">通识 · <b>社科</b></span><span class="tagline-soft">李静 · 2课序 · 周二·2大节</span></div>
+    <div class="cap" style="background:rgba(255,159,26,.12)"><i style="width:68%;background:rgba(255,159,26,.32)"></i><span style="color:#b97500">31/45 · 已选 31</span></div>
+    <div class="acts"><span class="btn">简介</span><span class="sig">未选 · 任选</span><span class="prob" style="background:rgba(255,159,26,.16);color:#b97500">75%</span><span class="btn">加入草稿</span></div>
+  </div>
+
+  <div class="card">
+    <div class="crow">
+      <span class="cname">西方音乐史</span><span class="code">10850021</span>
+      <span class="headright"><span class="badge tb">★4.8 · 21评</span><span class="chev">▾</span></span>
+    </div>
+    <div class="tags"><span class="tag ts">通识 · <b>艺术</b></span><span class="tagline-soft">陈曦 · 1课序 · 周三·5大节</span></div>
+    <div class="cap"><i style="width:88%"></i><span>53/60 · 已选 53</span></div>
+    <div class="acts"><span class="btn">简介</span><span class="sig">未选 · 任选</span><span class="prob" style="background:rgba(255,159,26,.16);color:#b97500">88%</span><span class="btn">加入草稿</span></div>
+  </div>
+
+  <div class="card">
+    <div class="crow">
+      <span class="cname">天文学导论</span><span class="code">10421032</span>
+      <span class="headright"><span class="badge score">校评 6.9<i style="font-style:normal;font-weight:400;opacity:.8"> · 120人</i></span><span class="badge tb">★4.6 · 33评</span><span class="chev">▾</span></span>
+    </div>
+    <div class="tags"><span class="tag ts">通识 · <b>科学</b></span><span class="tagline-soft">周宁 · 3课序 · 周四·4大节</span></div>
+    <div class="cap"><i style="width:20%"></i><span>9/45 · 已选 9</span></div>
+    <div class="acts"><span class="btn">简介</span><span class="sig">未选 · 任选</span><span class="prob">100%</span><span class="btn">加入草稿</span></div>
+  </div>
+
+  <div class="note">
+    <b>行为约定</b><br>
+    · 只有解析到通识课组（TS1–TS4）的课程才显示；非通识课整枚标签不出现，不占位。<br>
+    · 池合并要回填 <code>tongshiGroup</code>，否则已选/候补行（来自已选表）看不到标签；搜索行原本就有。<br>
+    · 标签文案用短组名（人文/社科/艺术/科学），<code>title</code> 给全称「人文课组」。<br>
+    · 不新增颜色：底色沿用现有中性 tag，组名加粗，避免与概率红黄绿、校评/社区绿色徽章混色。
+  </div>
+</div>
+</body>
+</html>
