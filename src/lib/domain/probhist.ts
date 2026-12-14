@@ -204,3 +204,21 @@ export function probYDomain(series: { t: number; prob: number }[], padRatio = 0.
   const pad = Math.max((hi - lo) * padRatio, minPad);
   return [Math.max(0, lo - pad), Math.min(1, hi + pad)];
 }
+
+/** 趋势图上只标三处：最小值 / 最大值 / 末点。返回索引（升序、去重）。
+ *  规则锁定：最小值取**首次**出现；最大值取**最后一次**出现（并列时右移，避开最小值/末点标签叠字）；
+ *  末点恒为 length-1；点数不足 3 时按实际有的标（单点 → [0]，两点 → [0,1]）。空序列 → [] */
+export function trendLabelIndices(series: { prob: number }[]): number[] {
+  const n = series.length;
+  if (!n) return [];
+  let minI = 0;
+  let maxI = 0;
+  for (let i = 1; i < n; i++) {
+    const p = series[i]!.prob;
+    if (p < series[minI]!.prob) minI = i;
+    if (p >= series[maxI]!.prob) maxI = i;
+  }
+  const out = Array.from(new Set([minI, maxI, n - 1]));
+  out.sort((a, b) => a - b);
+  return out;
+}

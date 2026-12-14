@@ -13,6 +13,7 @@ import {
   snapshotVolMap,
   sparkPath,
   trendDelta,
+  trendLabelIndices,
   priAt,
   priSeries,
   priDelta,
@@ -253,5 +254,39 @@ describe('probYDomain（动态 y 域）', () => {
 
   it('空序列 → [0,1]', () => {
     expect(probYDomain([])).toEqual([0, 1]);
+  });
+});
+
+describe('trendLabelIndices（趋势图只标最小值/最大值/末点）', () => {
+  it('空序列 → []', () => {
+    expect(trendLabelIndices([])).toEqual([]);
+  });
+
+  it('单点 → [0]（min=max=last 去重）', () => {
+    expect(trendLabelIndices([{ prob: 0.42 }])).toEqual([0]);
+  });
+
+  it('两点 → 端点各一（单调/相等都是 [0,1]）', () => {
+    expect(trendLabelIndices([{ prob: 0.2 }, { prob: 0.7 }])).toEqual([0, 1]);
+    expect(trendLabelIndices([{ prob: 0.7 }, { prob: 0.2 }])).toEqual([0, 1]);
+    expect(trendLabelIndices([{ prob: 0.5 }, { prob: 0.5 }])).toEqual([0, 1]);
+  });
+
+  it('最小值取首次、最大值取最后一次（并列右移）、末点恒取', () => {
+    const s = [{ prob: 0.4 }, { prob: 0.7 }, { prob: 0.7 }, { prob: 0.4 }, { prob: 0.6 }];
+    expect(trendLabelIndices(s)).toEqual([0, 2, 4]);
+  });
+
+  it('末点同时是极值 → 去重仍升序', () => {
+    expect(trendLabelIndices([{ prob: 0.1 }, { prob: 0.2 }, { prob: 0.9 }])).toEqual([0, 2]);
+    expect(trendLabelIndices([{ prob: 0.9 }, { prob: 0.2 }, { prob: 0.1 }])).toEqual([0, 2]);
+  });
+
+  it('全等值 → 首（min）与末（max 与 last 合并）', () => {
+    expect(trendLabelIndices([{ prob: 0.5 }, { prob: 0.5 }, { prob: 0.5 }])).toEqual([0, 2]);
+  });
+
+  it('中段单峰 → 最小值(首) / 峰值 / 末点', () => {
+    expect(trendLabelIndices([{ prob: 0.3 }, { prob: 0.3 }, { prob: 0.8 }, { prob: 0.3 }])).toEqual([0, 2, 3]);
   });
 });

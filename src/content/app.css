@@ -753,53 +753,58 @@
 .nx-trend-chart {
   display: block;
   width: 100%;
-  height: 110px;
+  height: 150px;
+}
+/* 折线下方面积（渐变画在 SVG 的 fill 呈现属性上：阴影根内 url(#id) 由同一 SVG 片段解析最稳） */
+.nx-trend-area {
+  stroke: none;
 }
 .nx-trend-lbl {
   position: absolute;
   top: var(--y);
   left: var(--x);
-  transform: translate(-50%, -165%);
-  font-size: 8px;
+  transform: translate(-50%, -160%);
+  font-size: 9px;
   line-height: 1;
-  color: var(--nx-faint);
-  background: rgba(255, 255, 255, 0.78);
-  border-radius: 4px;
-  padding: 1px 3px 1.5px;
+  font-weight: 700;
+  color: var(--nx-ink-soft);
+  background: #fff;
+  border: 1px solid rgba(28, 39, 64, 0.08);
+  border-radius: 5px;
+  padding: 2px 4px;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+  font-variant-numeric: tabular-nums;
 }
-.nx-trend-lbl.dn {
-  transform: translate(-50%, 45%);
+/* 末点标签走 accent 描边强调 */
+.nx-trend-lbl.hi {
+  color: #1d4ed8;
+  border-color: rgba(47, 107, 255, 0.25);
 }
 .nx-trend-lbl.edge0 {
-  transform: translate(-22%, -165%);
-}
-.nx-trend-lbl.edge0.dn {
-  transform: translate(-22%, 45%);
+  transform: translate(-22%, -160%);
 }
 .nx-trend-lbl.edge1 {
-  transform: translate(-78%, -165%);
+  transform: translate(-78%, -160%);
 }
-.nx-trend-lbl.edge1.dn {
-  transform: translate(-78%, 45%);
-}
+/* 纵轴三档刻度标签：top/mid/bot 共用按 yOf 百分比绝对定位（与三条网格线对齐） */
 .nx-trend-ylbl {
   position: absolute;
   left: 3px;
   font-size: 8px;
   line-height: 1;
   color: var(--nx-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.nx-trend-ylbl.top {
-  top: 0;
-}
+.nx-trend-ylbl.top,
+.nx-trend-ylbl.mid,
 .nx-trend-ylbl.bot {
-  bottom: 0;
+  top: var(--y);
+  transform: translateY(-50%);
 }
 .nx-trend-grid {
-  stroke: rgba(0, 0, 0, 0.08);
+  stroke: rgba(28, 39, 64, 0.07);
   stroke-width: 1;
   stroke-dasharray: 4 4;
   vector-effect: non-scaling-stroke;
@@ -807,20 +812,22 @@
 .nx-trend-line {
   fill: none;
   stroke: var(--nx-accent);
-  stroke-width: 2;
+  stroke-width: 2.2;
   stroke-linejoin: round;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
 .nx-trend-dot {
   fill: var(--nx-accent);
-  opacity: 0.65;
+  stroke: #fff;
+  stroke-width: 1.5;
   cursor: pointer;
   vector-effect: non-scaling-stroke;
 }
+/* 末点：实心 accent 蓝点 + 略粗白描边（B3 定稿：概率语境里的红色会被读成「变差」） */
 .nx-trend-dot.last {
-  opacity: 1;
-  fill: #ee4d4d;
+  fill: var(--nx-accent);
+  stroke-width: 2;
 }
 .nx-trend-axis {
   display: flex;
@@ -1938,51 +1945,72 @@
   color: var(--nx-faint);
   margin-top: 2px;
 }
-.nx-sim-histo {
-  display: flex;
-  align-items: flex-end;
-  gap: 1px;
-  height: 110px;
-  overflow-x: auto;
-  margin: 8px 0;
+/* 学分中签阶梯：按学分升序的横向分布条（达到/超过目标学分的档位 .hi 走高亮蓝） */
+.nx-sim-ladder {
+  border-top: 1px solid rgba(28, 39, 64, 0.06);
+  padding-top: 10px;
+  margin-top: 10px;
 }
-.nx-sim-bar-col {
+.nx-sim-ladder-h {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--nx-ink);
+  margin-bottom: 6px;
+}
+.nx-sim-ladder-body {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.nx-sim-lrow {
   display: flex;
-  flex-direction: column;
   align-items: center;
+  gap: 8px;
+  height: 19px;
+  font-size: 10.5px;
+  color: var(--nx-ink-soft);
+}
+.nx-sim-lk {
+  width: 52px;
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--nx-ink-soft);
+}
+.nx-sim-track {
+  position: relative;
   flex: 1;
-  min-width: 22px;
+  min-width: 0;
+  height: 10px;
+  border-radius: 5px;
+  background: #eef1f6;
+  overflow: hidden;
 }
-.nx-sim-bar {
-  width: 12px;
-  background: linear-gradient(180deg, #5b8cff, var(--nx-accent));
-  border-radius: 3px;
+.nx-sim-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 5px;
+  background: #c7d2e5;
 }
-.nx-sim-bar-val {
-  font-size: 7.5px;
-  color: var(--nx-faint);
-  margin-bottom: 2px;
+.nx-sim-lrow.hi .nx-sim-lk {
+  color: var(--nx-ink);
+  font-weight: 700;
 }
-.nx-sim-bar-x {
-  font-size: 8px;
-  color: var(--nx-faint);
-  margin-top: 2px;
+.nx-sim-lrow.hi .nx-sim-fill {
+  background: linear-gradient(90deg, #9db9ff, #2f6bff);
 }
-.nx-sim-table {
-  width: 100%;
-  font-size: 11px;
-  border-collapse: collapse;
+.nx-sim-lp {
+  width: 44px;
+  flex: none;
+  text-align: right;
+  font-weight: 700;
+  color: var(--nx-ink);
+  font-variant-numeric: tabular-nums;
 }
-.nx-sim-table th {
-  text-align: left;
-  font-size: 10px;
-  color: var(--nx-faint);
-  border-bottom: 1px solid var(--nx-line);
-  padding: 3px 6px;
-}
-.nx-sim-table td {
-  border-bottom: 1px solid rgba(28, 39, 64, 0.04);
-  padding: 2px 6px;
+.nx-sim-lrow.hi .nx-sim-lp {
+  color: #1d4ed8;
 }
 .nx-sim-foot {
   margin-top: 8px;

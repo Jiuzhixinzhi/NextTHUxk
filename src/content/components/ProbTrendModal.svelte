@@ -3,7 +3,7 @@
   import { flagName, isSportsCourse } from '../../lib/domain/flags';
   import { probHist } from '../../lib/stores/probhist.svelte.ts';
   import { session } from '../../lib/stores/session.svelte.ts';
-  import { probAt, probSeries, probYDomain, sparkPath, trendDelta, priAt, priSeries, priDelta } from '../../lib/domain/probhist';
+  import { probAt, probSeries, probYDomain, sparkPath, trendDelta, trendLabelIndices, priAt, priSeries, priDelta } from '../../lib/domain/probhist';
   import { priProb } from '../../lib/domain/probability';
   import { fmtTime, keyOf } from '../../lib/core/utils';
 
@@ -37,13 +37,14 @@
   const latest = $derived.by(() => (points.length ? (selZy === 0 ? priAt(points[points.length - 1]!) : probAt(points[points.length - 1]!, selFlag, selZy)) : null));
 
   const W = 480;
-  const H = 96;
+  const H = 150;
   const PAD = 6;
   const [yMin, yMax] = $derived(probYDomain(series));
   const yOf = (p: number): number => H - PAD - ((p - yMin) / Math.max(1e-9, yMax - yMin)) * (H - PAD * 2);
+  const xOf = (t: number): number => PAD + ((t - series[0]!.t) / Math.max(1, series[series.length - 1]!.t - series[0]!.t)) * (W - PAD * 2);
   const path = $derived.by(() => sparkPath(series, W, H, PAD, yMin, yMax));
-  const gridY = $derived.by(() => (0.5 >= yMin && 0.5 <= yMax ? yOf(0.5) : null));
-  const labelFrom = $derived(Math.max(0, series.length - 12));
+  // 面积多边形：折线点 + 右下 + 左下基线（与折线同 x/y 坐标系）
+  const area = $derived.by(() => (path ? `${path} ${W - PAD},${H - PAD} ${PAD},${H - PAD}` : null));
 </script>
 
 <div class="nx-modal-row">
@@ -81,10 +82,22 @@
     {/if}
     <span class="nx-trend-last">最后更新 {fmtTime(points[points.length - 1]!.t)}</span>
   </div>
+  {@const yMid = (yMax + yMin) / 2}
+  {@const gridYs = [yOf(yMax), yOf(yMid), yOf(yMin)]}
+  {@const labelIdx = trendLabelIndices(series)}
   <div class="nx-trend-plot">
     <svg class="nx-trend-chart" viewBox="0 0 {W} {H}" preserveAspectRatio="none">
-      {#if gridY !== null}
-        <line class="nx-trend-grid" x1="{PAD}" y1="{gridY}" x2="{W - PAD}" y2="{gridY}" />
+      <defs>
+        <linearGradient id="nxTrendArea" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2f6bff" stop-opacity="0.16" />
+          <stop offset="1" stop-color="#2f6bff" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      {#each gridYs as gy}
+        <line class="nx-trend-grid" x1="{PAD}" y1="{gy}" x2="{W - PAD}" y2="{gy}" />
+      {/each}
+      {#if area}
+        <polygon class="nx-trend-area" fill="url(#nxTrendArea)" points="{area}" />
       {/if}
       {#if path}
         <polyline class="nx-trend-line" points="{path}" />
@@ -92,28 +105,26 @@
       {#each series as s, i (s.t)}
         <circle
           class="nx-trend-dot {i === series.length - 1 ? 'last' : ''}"
-          cx="{PAD + ((s.t - series[0]!.t) / Math.max(1, series[series.length - 1]!.t - series[0]!.t)) * (W - PAD * 2)}"
+          cx="{xOf(s.t)}"
           cy="{yOf(s.prob)}"
-          r="3"
+          r={i === series.length - 1 ? 4.2 : 3}
         >
           <title>{fmtTime(s.t)} · {Math.round(s.prob * 100)}%</title>
         </circle>
       {/each}
     </svg>
-    <span class="nx-trend-ylbl top">{Math.round(yMax * 100)}%</span>
-    <span class="nx-trend-ylbl bot">{Math.round(yMin * 100)}%</span>
-    {#each series as s, i (s.t)}
-      {#if i >= labelFrom}
-        {@const xPct = ((PAD + ((s.t - series[0]!.t) / Math.max(1, series[series.length - 1]!.t - series[0]!.t)) * (W - PAD * 2)) / W) * 100}
-        <span
-          class="nx-trend-lbl"
-          class:dn={i % 2 === 1}
-          class:edge0={i === 0}
-          class:edge1={i === series.length - 1}
-          style="--x:{xPct.toFixed(2)}%;--y:{(yOf(s.prob) / H) * 100}%;"
-        >{Math.round(s.prob * 100)}%</span
-        >
-      {/if}
+    <span class="nx-trend-ylbl top" style="--y:{((yOf(yMax) / H) * 100).toFixed(2)}%;">{Math.round(yMax * 100)}%</span>
+    <span class="nx-trend-ylbl mid" style="--y:{((yOf(yMid) / H) * 100).toFixed(2)}%;">{Math.round(yMid * 100)}%</span>
+    <span class="nx-trend-ylbl bot" style="--y:{((yOf(yMin) / H) * 100).toFixed(2)}%;">{Math.round(yMin * 100)}%</span>
+    {#each labelIdx as i (i)}
+      {@const pt = series[i]!}
+      <span
+        class="nx-trend-lbl"
+        class:hi={i === series.length - 1}
+        class:edge0={i === 0}
+        class:edge1={i === series.length - 1}
+        style="--x:{((xOf(pt.t) / W) * 100).toFixed(2)}%;--y:{((yOf(pt.prob) / H) * 100).toFixed(2)}%;">{Math.round(pt.prob * 100)}%</span
+      >
     {/each}
   </div>
   <div class="nx-trend-axis">

@@ -53,6 +53,12 @@
     inputValues[i] = v === '' ? null : Math.min(Math.max(parseFloat(v) || 0, 0), 100);
     inputValues = [...inputValues];
   }
+
+  // 阶梯填充宽度：按最大概率归一（避免最高一档只占 30% 宽），保留一位小数
+  function ladderWidth(prob: number, maxP: number): string {
+    const w = maxP > 0 ? (prob / maxP) * 100 : 0;
+    return w.toFixed(1) + '%';
+  }
 </script>
 
 <div class="nx-sim-modes">
@@ -110,25 +116,17 @@
         <div class="nx-sim-stat-k">参与统计</div>
       </div>
     </div>
-    <div class="nx-sim-histo">
-      {#each simResult.dist.points as pt}
-        <div class="nx-sim-bar-col" title="{pt.credits} 学分 · {Math.round(pt.prob * 1000) / 10}%">
-          <div class="nx-sim-bar-val">{Math.round(pt.prob * 1000) / 10}%</div>
-          <div class="nx-sim-bar" style="height:{Math.max(3, Math.round((pt.prob / simResult.maxP) * 84))}px;"></div>
-          <div class="nx-sim-bar-x">{pt.credits}</div>
-        </div>
-      {/each}
-    </div>
-    <div class="nx-sim-table-wrap" style="max-height:180px;overflow-y:auto;">
-      <table class="nx-sim-table">
-        <thead><tr><th>总学分</th><th>概率</th><th>至少拿到 (≥)</th></tr></thead>
-        <tbody>
-          {#each simResult.dist.points as pt, i (i)}
-            {@const atLeast = simResult.dist.points.slice(i).reduce((s, p) => s + p.prob, 0)}
-            <tr><td>{pt.credits}</td><td>{Math.round(pt.prob * 10000) / 100}%</td><td>{Math.round(atLeast * 10000) / 100}%</td></tr>
-          {/each}
-        </tbody>
-      </table>
+    <div class="nx-sim-ladder">
+      <div class="nx-sim-ladder-h">总学分分布</div>
+      <div class="nx-sim-ladder-body">
+        {#each simResult.dist.points as pt (pt.credits)}
+          <div class="nx-sim-lrow" class:hi={pt.credits >= simResult.target}>
+            <span class="nx-sim-lk">{pt.credits} 学分</span>
+            <span class="nx-sim-track"><i class="nx-sim-fill" style="width:{ladderWidth(pt.prob, simResult.maxP)};"></i></span>
+            <span class="nx-sim-lp">{Math.round(pt.prob * 100)}%</span>
+          </div>
+        {/each}
+      </div>
     </div>
     <div class="nx-sim-foot">假设各课中签相互独立（志愿级联已计入单课概率）</div>
   {:else}
