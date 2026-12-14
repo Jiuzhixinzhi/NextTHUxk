@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>隐藏周末 · 方案 B（周六/周日分开）</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --red:#ee4d4d; --amber:#ff9f1a; --paper:#eef1f6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;color:var(--ink);background:var(--paper);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;background:
+    radial-gradient(620px 430px at 8% 2%, rgba(47,107,255,.14), transparent 62%),
+    radial-gradient(540px 400px at 94% 22%, rgba(139,92,246,.11), transparent 60%),
+    radial-gradient(680px 460px at 46% 108%, rgba(7,193,96,.06), transparent 64%);}
+  .page{position:relative;max-width:700px;margin:0 auto;padding:20px 14px 44px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#0f172a,#64748b);box-shadow:0 0 0 2px rgba(15,23,42,.12)}
+  h1{font-size:19px;line-height:1.35;margin:10px 0 6px;font-weight:800}
+  .tagB{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#0f172a,#475569);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 16px;font-size:12.5px;line-height:1.7;color:var(--soft)}
+  .lede b{color:var(--ink)}
+  .sechead{display:flex;align-items:baseline;gap:8px;margin:18px 0 8px}
+  .sechead h2{font-size:13px;font-weight:800;margin:0}
+  .sechead span{font-size:11px;color:var(--faint)}
+
+  .panel{background:rgba(255,255,255,.55);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06), 0 8px 32px rgba(28,39,64,.12);border-radius:14px;padding:12px 14px}
+  .ptitle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:8px;flex-wrap:wrap}
+  .ptitle .s{font-size:11px;color:var(--soft);font-weight:400}
+  .ptitle .acts{margin-left:auto;display:flex;gap:6px;align-items:center}
+  .stagebtn{background:rgba(255,255,255,.7);border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:10.5px;font-weight:600;color:var(--ink);font-family:inherit;white-space:nowrap}
+  .seg{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);background:rgba(255,255,255,.7);border-radius:8px;padding:2px 3px 2px 7px}
+  .seglbl{font-size:9.5px;color:var(--faint);margin-right:2px}
+  .segbtn{font-family:inherit;font-size:10.5px;font-weight:700;border:none;background:transparent;color:var(--soft);border-radius:6px;padding:2px 7px;cursor:pointer}
+  .segbtn.on{background:var(--accent);color:#fff}
+  .segbtn .n{font-weight:700;opacity:.85;margin-left:2px}
+  .chips{display:flex;gap:6px;margin-bottom:8px}
+  .chip{border:1px solid transparent;background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 1px var(--line);color:var(--soft);border-radius:999px;padding:2px 11px;font-size:11px;font-weight:600}
+  .chip.on{background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(47,107,255,.3)}
+
+  .tt{display:flex;overflow-x:auto;padding-bottom:2px}
+  .gutter{width:38px;flex:none;position:relative;height:594px}
+  .gl{position:absolute;right:4px;font-size:9px;line-height:1;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .axiscol{width:38px;flex:none;display:flex;flex-direction:column}
+  .axiscol .dh{visibility:hidden}
+  .day{flex:1;min-width:86px}
+  .dh{font-size:11px;font-weight:700;color:var(--soft);text-align:center;padding:2px 0 6px}
+  .db{position:relative;height:594px;border-radius:8px;background-image:linear-gradient(to bottom, rgba(28,39,64,.07) 0 1px, transparent 1px);background-size:100% 43.2px}
+  .blk{position:absolute;left:1px;right:1px;border-radius:6px;padding:3px 5px;font-size:11px;line-height:1.3;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.4);display:flex;flex-direction:column;gap:2px}
+  .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub{font-size:9.5px;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bot{display:flex;align-items:center;gap:5px;min-width:0}
+  .pg{font-size:9.5px;font-weight:700;white-space:nowrap}
+  .wk{font-size:8.5px;color:var(--soft);opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ttfoot{margin-top:6px;font-size:11px;color:var(--green)}
+  .hiddenhint{margin-top:4px;font-size:10.5px;color:var(--faint)}
+  .hiddenhint b{color:var(--soft);font-weight:600}
+
+  .note{margin-top:14px;background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.7;color:var(--soft)}
+  .note b{color:var(--ink)}
+  @media(max-width:420px){.page{padding:16px 10px 36px}.day{min-width:72px}.ptitle .acts{margin-left:0}}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 右栏工作台</div>
+  <h1><span class="tagB">方案 B</span>周六 / 周日分开开关，放在同一位置</h1>
+  <p class="lede">同样放在「学分模拟」左边，但拆成两个小开关：<b>六</b>、<b>日</b>各藏一列。适合「周六有实验、周日空着」这类只想少一列的情况；代价是多一个可记的状态，按钮也更小。</p>
+
+  <div class="sechead"><h2>课表预览</h2><span>此例：藏周六、留周日 → 6 列</span></div>
+
+  <div class="panel">
+    <div class="ptitle">
+      课表预览 <span class="s">当前已选</span>
+      <span class="acts">
+        <span class="seg"><span class="seglbl">隐藏</span><span class="segbtn on">六<span class="n">1</span></span><span class="segbtn">日</span></span>
+        <span class="stagebtn">学分模拟</span>
+        <span class="stagebtn">＋ 添加占用</span>
+      </span>
+    </div>
+    <div class="chips"><span class="chip on">当前已选</span><span class="chip">活跃草稿</span></div>
+
+    <div class="tt">
+      <div class="axiscol">
+        <div class="dh">一</div>
+        <div class="gutter">
+          <span class="gl" style="top:2px;">08:00</span>
+          <span class="gl" style="top:37px;">09:00</span>
+          <span class="gl" style="top:80px;">10:00</span>
+          <span class="gl" style="top:124px;">11:00</span>
+          <span class="gl" style="top:167px;">12:00</span>
+          <span class="gl" style="top:210px;">13:00</span>
+          <span class="gl" style="top:253px;">14:00</span>
+          <span class="gl" style="top:296px;">15:00</span>
+          <span class="gl" style="top:340px;">16:00</span>
+          <span class="gl" style="top:383px;">17:00</span>
+          <span class="gl" style="top:426px;">18:00</span>
+          <span class="gl" style="top:469px;">19:00</span>
+          <span class="gl" style="top:512px;">20:00</span>
+          <span class="gl" style="top:556px;">21:00</span>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">周一</div>
+        <div class="db">
+          <div class="blk" style="top:0;height:66px;background:rgba(7,193,96,.13);border-left:3px solid #07c160;">
+            <div class="nm">高等数学(2)</div><div class="sub">4cr · 1(王)</div>
+            <div class="bot"><span class="pg" style="color:#07994f">100%</span><span class="wk">全周</span></div>
+          </div>
+          <div class="blk" style="top:396px;height:66px;background:rgba(255,159,26,.15);border-left:3px solid #ff9f1a;">
+            <div class="nm">大学物理B(1)</div><div class="sub">3cr · 2(李)</div>
+            <div class="bot"><span class="pg" style="color:#b97500">75%</span><span class="wk">1-16周</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">周二</div>
+        <div class="db">
+          <div class="blk" style="top:86px;height:66px;background:rgba(255,159,26,.15);border-left:3px solid #ff9f1a;">
+            <div class="nm">数据结构</div><div class="sub">3cr · 1(张)</div>
+            <div class="bot"><span class="pg" style="color:#b97500">60%</span><span class="wk">全周</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">周三</div>
+        <div class="db">
+          <div class="blk" style="top:0;height:66px;background:rgba(47,107,255,.1);border-left:3px solid #2f6bff;">
+            <div class="nm">线性代数(1)</div><div class="sub">3cr · 3(周)</div>
+            <div class="bot"><span class="pg" style="color:#1d4ed8">88%</span><span class="wk">全周</span></div>
+          </div>
+          <div class="blk" style="top:317px;height:66px;background:rgba(7,193,96,.13);border-left:3px solid #07c160;">
+            <div class="nm">法语（第二外国语）</div><div class="sub">3cr · 1(陈)</div>
+            <div class="bot"><span class="pg" style="color:#07994f">100%</span><span class="wk">全周</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">周四</div>
+        <div class="db">
+          <div class="blk" style="top:86px;height:66px;background:rgba(238,77,77,.1);border-left:3px solid #ee4d4d;">
+            <div class="nm">马克思主义基本原理</div><div class="sub">3cr · 3(赵)</div>
+            <div class="bot"><span class="pg" style="color:#c62828">0%</span><span class="wk">1-8周</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">周五</div>
+        <div class="db">
+          <div class="blk" style="top:79px;height:66px;background:rgba(255,159,26,.15);border-left:3px solid #ff9f1a;">
+            <div class="nm">体育-羽毛球</div><div class="sub">1cr · 1(刘)</div>
+            <div class="bot"><span class="pg" style="color:#b97500">45%</span><span class="wk">全周</span></div>
+          </div>
+          <div class="blk" style="top:396px;height:66px;background:rgba(7,193,96,.13);border-left:3px solid #07c160;">
+            <div class="nm">大学英语(3)</div><div class="sub">3cr · 2(孙)</div>
+            <div class="bot"><span class="pg" style="color:#07994f">100%</span><span class="wk">9-16周</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">周日</div>
+        <div class="db"></div>
+      </div>
+    </div>
+    <div class="ttfoot">7门课 · 20学分 · 自定义占用1项</div>
+    <div class="hiddenhint">周六 <b>1 门</b>已隐藏：实验课 09:50–11:25。周日无课，保持显示。</div>
+  </div>
+
+  <div class="note">
+    <b>行为约定</b><br>
+    · 两个开关各自独立、默认关闭；状态按学期记忆。<br>
+    · 隐藏时轴范围按可见课程重算；被隐藏那天的课不计入列宽，但「时间未定」与冲突检测仍包含它（隐藏只是不画列，不是忽略数据）。<br>
+    · 每个开关上只有该天有课才显示数字，两个都没课时控件保持安静。<br>
+    · 代价：窄屏下标题行的动作区更挤；且「只想藏周日」和「两天都藏」需要点两次。
+  </div>
+</div>
+</body>
+</html>

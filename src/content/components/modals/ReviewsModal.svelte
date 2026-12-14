@@ -21,8 +21,8 @@
     results: null as { rating: number; score?: string; created_at?: string; comment?: string }[] | null,
     error: '',
   });
-  /** 索引失败态：仅「索引不可用且本课无 entry」时展示，把旧版「索引失败」和
-   *  「这门课没点评」同屏静默的两种情况分开（旧版连重试入口都没有） */
+  /** 索引失败态：仅「failed 且 !ready（无可用缓存图）且本课无 entry」时展示，
+   *  把旧版「索引失败」和「这门课没点评」同屏静默的两种情况分开（旧版连重试入口都没有） */
   let indexFailed = $state(false);
   let indexError = $state('');
   let retrying = $state(false);
@@ -49,7 +49,9 @@
       // 期间换了课程 / 又点了一次重试：本次结果作废，不得写别人要用的状态
       if (run !== runId || n0 !== nonce) return;
       const st = tbIndexState();
-      indexFailed = st.failed;
+      // 判据收紧为「索引完全不可用」：已有可用缓存图（ready）时，某课查不到 entry 就是
+      // 真的没点评，不能因后台 SWR 刷新失败误报「索引加载失败」
+      indexFailed = st.failed && !st.ready;
       indexError = st.error;
       try {
         reviews.entry = c ? tbMatch(c) : null;
