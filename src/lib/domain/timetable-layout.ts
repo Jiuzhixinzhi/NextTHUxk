@@ -70,6 +70,23 @@ interface RawBlock {
   origin: string;
 }
 
+/** 可见天列表（保留原始 day 号 1..7）：隐藏周末只摘掉对应列，
+ *  周一至周五顺序不变、轴列也不动（组件按此列表渲染列头与列体）。 */
+export function visibleDaysOf(hideSat: boolean, hideSun: boolean): number[] {
+  const out: number[] = [];
+  for (let d = 1; d <= 7; d++) {
+    if ((d === 6 && hideSat) || (d === 7 && hideSun)) continue;
+    out.push(d);
+  }
+  return out;
+}
+
+export interface PreviewLayoutOpts {
+  /** 参与轴范围计算的可见天（缺省 = 全部 1..7，老行为）。
+   *  被隐藏天的块仍在 blocks 里（组件按天过滤画列），只是不再决定 A0/A1。 */
+  visibleDays?: number[];
+}
+
 function pvColor(name: string): string {
   let h = 0;
   const s = String(name || '');
@@ -80,6 +97,7 @@ function pvColor(name: string): string {
 export function layoutPreview(
   rows: (Course | ManualEvent)[],
   metaOf: (c: Course | ManualEvent) => { color: string; probLabel: string; bg: string },
+  opts?: PreviewLayoutOpts,
 ): PreviewLayout {
   const raw: RawBlock[] = [];
   const undet: UndetItem[] = [];
@@ -172,9 +190,15 @@ export function layoutPreview(
     if (b.manual) b.overlap = raw.some(o => !o.manual && o.day === b.day && o.begin < b.end && b.begin < o.end);
   }
   const PX = PV_PX_PER_MIN;
+  // 轴范围只按「可见天」的块伸缩：被隐藏周末的早/晚课不得把轴撑高/压低。
+  // 初值即默认轴（PV_AXIS_BEGIN/PV_AXIS_END）——全天无可见块（全部隐藏/空表）时
+  // 自然回落到默认轴，与旧行为一致。分道/覆盖层仍按全部块计算（见上），
+  // 「时间未定」列表（undet）也不受可见天影响：隐藏只是不画列，不是忽略数据。
+  const visible = opts?.visibleDays ? new Set(opts.visibleDays) : null;
   let A0 = PV_AXIS_BEGIN;
   let A1 = PV_AXIS_END;
   for (const b of raw) {
+    if (visible && !visible.has(b.day)) continue;
     A0 = Math.min(A0, b.begin);
     A1 = Math.max(A1, b.end);
   }
@@ -200,6 +224,78 @@ export function layoutPreview(
     };
   });
   return { A0, A1, H, blocks, undet, hasClock: raw.length > 0 };
+}
+
+/** 被隐藏某天的内容摘要（课程按去重课号计「门」，自定义占用计「项」） */
+export interface HiddenDayContent {
+  /** 1..7（本功能只用 6 周六 / 7 周日） */
+  day: number;
+  /** 去重课程号数：同一门课当天多个时段仍算 1 门 */
+  courses: number;
+  /** 自定义占用段数（不称「门」） */
+  manual: number;
+  /** 逐条展示文本（`课名 09:50–11:25`，按开始时间排序） */
+  items: string[];
+}
+
+/** 提示行/控件计数最多列几项，超出写「等 N 项」 */
+const HIDDEN_HINT_MAX = 3;
+
+/** 某天在课表里的内容（隐藏与否都算——控件上的 `(N)` 与提示行同源一份计数） */
+export function hiddenDayContent(blocks: PreviewBlock[], day: number): HiddenDayContent {
+  const mine = blocks.filter((b) => b.day === day).slice().sort((a, b) => a.begin - b.begin || a.end - b.end);
+  const codes = new Set<string>();
+  let manual = 0;
+  for (const b of mine) {
+    // 缺课号的历史草稿行按课名归并：宁少算一门，也不把同一门课数成两门
+    if (b.manual) manual++;
+    else codes.add(b.code || b.label);
+  }
+  return {
+    day,
+    courses: codes.size,
+    manual,
+    items: mine.map((b) => b.label + ' ' + hm(b.begin) + '–' + hm(b.end)),
+  };
+}
+
+export interface WeekendHiddenSummary {
+  sat: HiddenDayContent;
+  sun: HiddenDayContent;
+  /** 摘要下方提示行文本；无「被隐藏且确有内容」的日子 → 空串（组件不渲染这一行） */
+  hint: string;
+}
+
+/** 控件上的 `(N)`：当天有课程时 = 去重课号数（「门」）；无课程但有自定义占用时 = 占用项数。
+ *  占用不并入「门」（决策稿 B2：自定义占用不称作门）；两者皆空 → 0，控件上不显示数字。 */
+export function hiddenDayBadge(c: HiddenDayContent): number {
+  return c.courses > 0 ? c.courses : c.manual;
+}
+
+/** 一天的开头：`周六 1 门已隐藏：` / `周日 2 项已隐藏：` / 两类都有 `周六 1 门 + 1 项已隐藏：`
+ *  （自定义占用不称作「门」） */
+function hiddenDayHead(c: HiddenDayContent): string {
+  const name = DAY_NAMES[c.day - 1] || '周' + c.day;
+  const num = c.courses > 0 && c.manual > 0 ? c.courses + ' 门 + ' + c.manual + ' 项' : c.courses > 0 ? c.courses + ' 门' : c.manual + ' 项';
+  return name + ' ' + num + '已隐藏：';
+}
+
+/** 单天提示文本：只列前 3 项，超出补「等 N 项」（N = 该天条目总数） */
+function hiddenDayText(c: HiddenDayContent): string {
+  const shown = c.items.slice(0, HIDDEN_HINT_MAX);
+  const tail = c.items.length > HIDDEN_HINT_MAX ? ' 等 ' + c.items.length + ' 项' : '';
+  return hiddenDayHead(c) + shown.join('、') + tail;
+}
+
+/** 隐藏周末摘要：两天计数（控件 `(N)`）+ 提示行文本。
+ *  提示行当且仅当「被隐藏的那天确有内容」时非空；两天都有则用 ` · ` 连接。 */
+export function weekendHiddenSummary(blocks: PreviewBlock[], hideSat: boolean, hideSun: boolean): WeekendHiddenSummary {
+  const sat = hiddenDayContent(blocks, 6);
+  const sun = hiddenDayContent(blocks, 7);
+  const parts: string[] = [];
+  if (hideSat && sat.items.length) parts.push(hiddenDayText(sat));
+  if (hideSun && sun.items.length) parts.push(hiddenDayText(sun));
+  return { sat, sun, hint: parts.join(' · ') };
 }
 
 /** 时间轴刻度（整点驱动；标签与背景网格线同源，杜绝两套节奏错位） */

@@ -5,7 +5,7 @@
   import { session, removeManualEvent, dropCourseFlow, selectedPreviewRows } from '../../lib/stores/session.svelte.ts';
   import { retrySelBackfill } from '../../lib/stores/launch.svelte.ts';
   import { jumpTo } from '../../lib/stores/search.svelte.ts';
-  import { layoutPreview, axisHours, dayNames, type PreviewBlock } from '../../lib/domain/timetable-layout';
+  import { layoutPreview, axisHours, dayNames, visibleDaysOf, hiddenDayBadge, weekendHiddenSummary, type PreviewBlock } from '../../lib/domain/timetable-layout';
   import { calcProb, priProb, probBg } from '../../lib/domain/probability';
   import { draftCourseFromSelected } from '../../lib/domain/draft';
   import { typeCodeToFlag } from '../../lib/domain/flags';
@@ -13,8 +13,15 @@
   import { previewBlockMeta } from '../../lib/domain/preview';
   import { openWindow } from '../../lib/stores/modal.svelte.ts';
   import { showToast } from '../../lib/stores/toast.svelte.ts';
+  import { view, setHideWeekend } from '../../lib/stores/view.svelte.ts';
   import { keyOf } from '../../lib/core/utils';
   import type { Course, ManualEvent } from '../../lib/domain/types';
+
+  /** 可见天（保留原始 day 号+列头名）：隐藏周末只是不画那一列，
+      周一至周五顺序不变、轴列也不动（轴范围由 layout 按可见天重算） */
+  const visibleDays = $derived.by(() =>
+    visibleDaysOf(view.hideSat, view.hideSun).map((day) => ({ day, name: dayNames[day - 1] ?? '' })),
+  );
 
   const layout = $derived.by(() => {
     // 占用块与课程同池渲染（重叠自动分道）；previewRows 保持纯课程行（草稿/已选按 index 移除依赖）
@@ -57,8 +64,23 @@
       const liveQueued = poolRow ? !poolRow.selected && !!poolRow.isCandidate : !!cand || cc.isCandidate || (cc as { queued?: boolean }).queued === true;
       const meta = previewBlockMeta(cc, session.isQueuePhase, liveSelected, !!liveQueued, qdArg as Record<string, { qRemaining: number; qQueue: number; qCapacity: number }>, cand, prob);
       return { color: meta.color, probLabel: meta.label, bg: meta.bg };
-    });
+    }, { visibleDays: visibleDays.map((d) => d.day) });
   });
+
+  /** 隐藏周末段控（两个独立小开关，B2）：`(N)` 计数与摘要下方提示行同源一份数据。
+      计数 = 当天去重课程号数（「门」）；无课程但有自定义占用时 = 占用项数（「项」，
+      占用不并入门）；两类都没有 → 0，控件上不显示数字。 */
+  const weekend = $derived(weekendHiddenSummary(layout.blocks, view.hideSat, view.hideSun));
+  const HIDE_DAYS = [
+    { key: 'sat' as const, day: 6, label: '六' },
+    { key: 'sun' as const, day: 7, label: '日' },
+  ];
+  function hiddenOf(key: 'sat' | 'sun'): boolean {
+    return key === 'sat' ? view.hideSat : view.hideSun;
+  }
+  function dayCountOf(key: 'sat' | 'sun'): number {
+    return hiddenDayBadge(weekend[key]);
+  }
 
   /** 整点刻度：轴标签与每天背景网格线共用同一份，保证节奏与首末一致 */
   const axisTicks = $derived(axisHours(layout.A0, layout.A1));
@@ -152,12 +174,28 @@
 </script>
 
 <div class="nx-sec">
-  <div class="nx-sec-title flex items-center">
+  <div class="nx-sec-title flex items-center nx-tta-head">
     <div class="flex items-center gap-2" style="flex:1;min-width:0;">
       <span style="white-space:nowrap;">课表预览</span>
       <span style="font-size:11px;color:var(--nx-ink-soft);font-weight:400;">{previewLabel}</span>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+    <div class="nx-tta-acts">
+      <!-- 隐藏周末（B2）：两个独立开关，六/日各藏一列；aria-pressed + accent 实底表达开合 -->
+      <span class="nx-tta-hide" role="group" aria-label="隐藏周末列">
+        <span class="nx-tta-hide-label">隐藏</span>
+        {#each HIDE_DAYS as h (h.key)}
+          {@const on = hiddenOf(h.key)}
+          {@const n = dayCountOf(h.key)}
+          <button
+            type="button"
+            class="nx-tta-hide-btn"
+            class:on={on}
+            aria-pressed={on}
+            title={(on ? '恢复' : '隐藏') + (dayNames[h.day - 1] ?? '') + '这一列'}
+            onclick={() => setHideWeekend(h.key, !on)}
+          >{h.label}{#if n}<span class="n">({n})</span>{/if}</button>
+        {/each}
+      </span>
       {#if draftStore.preview.kind === 'selected'}
         <button class="nx-stage-btn" title="对当前已选（含候补）做学分中签模拟" onclick={goSimSelected}>学分模拟</button>
       {/if}
@@ -200,14 +238,14 @@
           {/each}
         </div>
       </div>
-      {#each dayNames as dn, di}
+      {#each visibleDays as d (d.day)}
         <div class="nx-tta-day">
-          <div class="nx-tta-day-h">{dn}</div>
+          <div class="nx-tta-day-h">{d.name}</div>
           <div class="nx-tta-day-b" style="height:{layout.H}px;">
             {#each axisTicks as t (t.at)}
               <span class="nx-tta-line" style="top:{t.top}px;"></span>
             {/each}
-            {#each layout.blocks.filter((b) => b.day === di + 1) as b (b.key + '_' + b.begin + '_' + b.end)}
+            {#each layout.blocks.filter((b) => b.day === d.day) as b (b.key + '_' + b.begin + '_' + b.end)}
               {@const isOverlay = b.manual && b.overlap === true}
               {@const bh = Math.max(isOverlay ? 18 : 14, Math.round((b.end - b.begin) * 0.72) - 2)}
               {@const sub = blockSub(b)}
@@ -318,6 +356,10 @@
     {/if}
 
     <div class="nx-st ok" style="margin-top:6px;">{summary}</div>
+    {#if weekend.hint}
+      <!-- 被隐藏那天确有内容时才有这一行：只列被隐藏的内容（前 3 项，超出「等 N 项」） -->
+      <div class="nx-tta-hidden-hint">{weekend.hint}</div>
+    {/if}
   {/if}
 </div>
 

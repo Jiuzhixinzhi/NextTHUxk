@@ -32,6 +32,7 @@ import { checkUpdate } from '../update/check';
 import { ensureIndex, tbAttach, onIndexChange } from '../reviews/reviews';
 import { loadDrafts } from './drafts.svelte.ts';
 import { search } from './search.svelte.ts';
+import { loadViewPrefs } from './view.svelte.ts';
 
 // ─── 横幅（更新/危险版本；唯一写者=本模块的更新检查接线）────────
 
@@ -101,6 +102,9 @@ export async function launch(): Promise<void> {
     }
     await store.set(K.sem, session.SEM);
     const SEM0 = session.SEM;
+    // 视图偏好（隐藏周末）水合：必须等 SEM 定下来（按学期隔离；异学期/坏形态回落默认）。
+    // 唯一水合点——切学期走 changeSemester → launch，同样经这一处。
+    await loadViewPrefs();
     await cleanupLegacyKeys();
     session.manualEvents = await store.getArray<ManualEvent>(K.manualEvents);
     // 「我符合优先」按课班记忆：对象而非数组（getArray 不适用）；缺失/坏形态一律回落 {}

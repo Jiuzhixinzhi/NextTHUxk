@@ -1,9 +1,17 @@
 // ═══════════════════════════════════════════════════════════════
 // NextTHUxk — 课表预览布局测试：占用覆盖层（不挤占课程分道）+ overlap 标记
-// + 整点轴刻度 + 块 title（hover 看钟点）
+// + 整点轴刻度 + 块 title（hover 看钟点）+ 隐藏周末（visibleDays 轴重算 / 提示行）
 // ═══════════════════════════════════════════════════════════════
 import { describe, expect, it } from 'vitest';
-import { axisHours, layoutPreview } from '../src/lib/domain/timetable-layout';
+import {
+  axisHours,
+  hiddenDayBadge,
+  hiddenDayContent,
+  layoutPreview,
+  visibleDaysOf,
+  weekendHiddenSummary,
+} from '../src/lib/domain/timetable-layout';
+import { PV_AXIS_BEGIN, PV_AXIS_END } from '../src/lib/domain/time';
 import type { Course, ManualEvent } from '../src/lib/domain/types';
 
 const metaOf = () => ({ color: '', probLabel: '', bg: '' });
@@ -209,5 +217,155 @@ describe('layoutPreview 块元数据（学分 / 周次原文）', () => {
   it('week 缺失（占用无周次）→ 空串，块内只留概率', () => {
     const layout = layoutPreview([me(1, 1, '10:00', '11:00')], metaOf);
     expect(layout.blocks.find((b) => b.manual)!.week).toBe('');
+  });
+});
+
+describe('layoutPreview visibleDays（隐藏周末列：轴按可见天重算）', () => {
+  const rows = (): (Course | ManualEvent)[] => [
+    course('A', '1-2(全周)'), // 周一 09:50–12:15
+    me(1, 6, '07:00', '08:00'), // 周六早于默认轴的块
+    me(2, 7, '22:00', '22:30'), // 周日晚于默认轴的块
+  ];
+
+  it('隐藏周六：周六 07:00 的块不把 A0 拉到 07:00（仍 480），露出周六则 A0=420', () => {
+    const hidden = layoutPreview(rows(), metaOf, { visibleDays: [1, 2, 3, 4, 5, 7] });
+    expect(hidden.A0).toBe(PV_AXIS_BEGIN); // 480
+    const shown = layoutPreview(rows(), metaOf, { visibleDays: [1, 2, 3, 4, 5, 6, 7] });
+    expect(shown.A0).toBe(420);
+  });
+
+  it('隐藏周日：周日 22:00–22:30 的块不把 A1 撑到 22:30（仍默认 22:00），露出周日则 A1=1350', () => {
+    const hidden = layoutPreview(rows(), metaOf, { visibleDays: [1, 2, 3, 4, 5, 6] });
+    // 默认轴 A1 = PV_AXIS_END(21:45) 再按 30 分对齐向上 → 22:00（1320）
+    expect(hidden.A1).toBe(1320);
+    const shown = layoutPreview(rows(), metaOf, { visibleDays: [1, 2, 3, 4, 5, 6, 7] });
+    expect(shown.A1).toBe(1350);
+  });
+
+  it('blocks 仍返回全部块（组件按天过滤画列），被隐藏天的块不丢', () => {
+    const layout = layoutPreview(rows(), metaOf, { visibleDays: [1, 2, 3, 4, 5] });
+    expect(layout.blocks).toHaveLength(3);
+    expect(layout.blocks.filter((b) => b.day === 6)).toHaveLength(1);
+    expect(layout.blocks.filter((b) => b.day === 7)).toHaveLength(1);
+  });
+
+  it('分道/overlap 仍按全部块计算：被隐藏天的重叠课照常 2 道', () => {
+    const sat = [
+      { code: 'S1', seq: '0', name: '周六甲', time: '6-2(全周)' } as Course,
+      { code: 'S2', seq: '0', name: '周六乙', time: '6-2(全周)' } as Course,
+      me(9, 6, '10:00', '11:00'),
+    ];
+    const layout = layoutPreview(sat, metaOf, { visibleDays: [1, 2, 3, 4, 5] });
+    expect(layout.blocks.filter((b) => !b.manual).map((b) => b.lanes)).toEqual([2, 2]);
+    expect(layout.blocks.find((b) => b.manual)!.overlap).toBe(true);
+  });
+
+  it('undet 不受可见天影响：无固定时段的课仍在列表里', () => {
+    const rows2: Course[] = [course('U', '')];
+    expect(layoutPreview(rows2, metaOf, { visibleDays: [1, 2, 3, 4, 5] }).undet).toHaveLength(1);
+  });
+
+  it('空 visibleDays（全部隐藏）回落默认轴 PV_AXIS_BEGIN / PV_AXIS_END', () => {
+    const layout = layoutPreview(rows(), metaOf, { visibleDays: [] });
+    expect(layout.A0).toBe(PV_AXIS_BEGIN);
+    // A1 仍走「30 分对齐向上」：ceil(PV_AXIS_END/30)×30 = 22:00（1320），与无块空表完全一致
+    expect(layout.A1).toBe(Math.ceil(PV_AXIS_END / 30) * 30);
+    expect(layout.H).toBe(Math.round((layout.A1 - layout.A0) * 0.72));
+  });
+
+  it('visibleDaysOf：默认全 7 天；藏六→1..5,7；藏日→1..6；两天都藏→1..5', () => {
+    expect(visibleDaysOf(false, false)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(visibleDaysOf(true, false)).toEqual([1, 2, 3, 4, 5, 7]);
+    expect(visibleDaysOf(false, true)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(visibleDaysOf(true, true)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe('weekendHiddenSummary（控件计数 + 「已隐藏」提示行）', () => {
+  // 周六第 2 大节 2 学分 → 09:50–11:25（与决策稿 B2 的示例同形）
+  const satCourse = (): Course => ({ code: 'X1', seq: '1', name: '实验课', credits: 2, time: '6-2(全周)' });
+  const sunManual = (): ManualEvent => me(1, 7, '14:00', '15:00');
+
+  it('只藏周六且有 1 门课：`周六 1 门已隐藏：实验课 09:50–11:25`', () => {
+    const layout = layoutPreview([satCourse()], metaOf);
+    const s = weekendHiddenSummary(layout.blocks, true, false);
+    expect(s.sat.courses).toBe(1);
+    expect(s.sun.courses).toBe(0);
+    expect(s.hint).toBe('周六 1 门已隐藏：实验课 09:50–11:25');
+  });
+
+  it('自定义占用不称「门」：`周日 1 项已隐藏：例会1 14:00–15:00`', () => {
+    const layout = layoutPreview([sunManual()], metaOf);
+    const s = weekendHiddenSummary(layout.blocks, false, true);
+    expect(s.sun.manual).toBe(1);
+    expect(s.sun.courses).toBe(0);
+    expect(s.hint).toBe('周日 1 项已隐藏：例会1 14:00–15:00');
+  });
+
+  it('两天都藏且有内容：用 ` · ` 连接', () => {
+    const layout = layoutPreview([satCourse(), sunManual()], metaOf);
+    const s = weekendHiddenSummary(layout.blocks, true, true);
+    expect(s.hint).toBe('周六 1 门已隐藏：实验课 09:50–11:25 · 周日 1 项已隐藏：例会1 14:00–15:00');
+  });
+
+  it('同日课程 + 占用：`1 门 + 1 项已隐藏`（占用仍不叫「门」）', () => {
+    const layout = layoutPreview([satCourse(), me(2, 6, '14:00', '15:00')], metaOf);
+    const s = weekendHiddenSummary(layout.blocks, true, false);
+    expect(s.sat.courses).toBe(1);
+    expect(s.sat.manual).toBe(1);
+    expect(s.hint).toBe('周六 1 门 + 1 项已隐藏：实验课 09:50–11:25、例会2 14:00–15:00');
+  });
+
+  it('超过 3 项只列前 3 项，末尾补「等 N 项」（N = 该天条目总数）', () => {
+    const rows: Course[] = ['6-1', '6-2', '6-3', '6-4'].map(
+      (t, i) => ({ code: 'C' + i, seq: '0', name: '课' + i, time: t + '(全周)' }) as Course,
+    );
+    const layout = layoutPreview(rows, metaOf);
+    const s = weekendHiddenSummary(layout.blocks, true, false);
+    expect(s.hint.endsWith(' 等 4 项')).toBe(true);
+    expect(s.hint.startsWith('周六 4 门已隐藏：')).toBe(true);
+    expect(s.hint.split('、')).toHaveLength(3);
+  });
+
+  it('同一门课当天两段：算 1 门，但提示里两条时段都列', () => {
+    const layout = layoutPreview([course('D', '6-1(全周),6-2(全周)')], metaOf);
+    const s = weekendHiddenSummary(layout.blocks, true, false);
+    expect(s.sat.courses).toBe(1);
+    expect(s.sat.items).toHaveLength(2);
+    expect(s.hint.startsWith('周六 1 门已隐藏：')).toBe(true);
+  });
+
+  it('没藏 / 藏了但那天没内容 → 不出提示行（空串）', () => {
+    const layout = layoutPreview([satCourse(), sunManual()], metaOf);
+    expect(weekendHiddenSummary(layout.blocks, false, false).hint).toBe('');
+    // 只藏周日，而周日的占用被移除后为空
+    const onlySat = layoutPreview([satCourse()], metaOf);
+    expect(weekendHiddenSummary(onlySat.blocks, false, true).hint).toBe('');
+    // 两天都藏但周末无内容
+    const weekdayOnly = layoutPreview([course('W', '1-2(全周)')], metaOf);
+    const s = weekendHiddenSummary(weekdayOnly.blocks, true, true);
+    expect(s.hint).toBe('');
+    expect(s.sat.courses + s.sat.manual + s.sun.courses + s.sun.manual).toBe(0);
+  });
+
+  it('提示行按开始时间排序；条目文本带课名与钟点区间', () => {
+    const layout = layoutPreview([me(1, 6, '15:00', '16:00'), me(2, 6, '09:00', '10:00')], metaOf);
+    expect(hiddenDayContent(layout.blocks, 6).items).toEqual(['例会2 09:00–10:00', '例会1 15:00–16:00']);
+  });
+
+  it('控件计数（hiddenDayBadge）：有课=门数；只有占用=项数；两者皆无=0', () => {
+    const courseOnly = layoutPreview([satCourse()], metaOf);
+    expect(hiddenDayBadge(hiddenDayContent(courseOnly.blocks, 6))).toBe(1);
+    const manualOnly = layoutPreview([sunManual()], metaOf);
+    expect(hiddenDayBadge(hiddenDayContent(manualOnly.blocks, 7))).toBe(1);
+    // 课程 + 占用同日：占用不并入「门」→ 仍按 1 门
+    const mixed = layoutPreview([satCourse(), me(2, 6, '14:00', '15:00')], metaOf);
+    expect(hiddenDayBadge(hiddenDayContent(mixed.blocks, 6))).toBe(1);
+    // 同门课两段仍算 1 门；两天都空 → 0（控件上不显示数字）
+    const twoSeg = layoutPreview([course('D', '6-1(全周),6-2(全周)')], metaOf);
+    expect(hiddenDayBadge(hiddenDayContent(twoSeg.blocks, 6))).toBe(1);
+    const weekdayOnly = layoutPreview([course('W', '1-2(全周)')], metaOf);
+    expect(hiddenDayBadge(hiddenDayContent(weekdayOnly.blocks, 6))).toBe(0);
+    expect(hiddenDayBadge(hiddenDayContent(weekdayOnly.blocks, 7))).toBe(0);
   });
 });

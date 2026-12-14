@@ -59,6 +59,8 @@ export const K = {
   volCache: 'volCache',
   probHist: 'probHist',
   filtersOpen: 'filtersOpen',
+  /** 课表预览隐藏周末（形状 {sem,sat,sun}；异学期/坏形态防御读回落默认，ADR 0005） */
+  hideWeekend: 'hideWeekend',
   lastUpdateCheck: 'lastUpdateCheck',
   tbookIdx: 'tbookIdx',
   tbookIdxTs: 'tbookIdxTs',

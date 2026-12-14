@@ -1451,6 +1451,78 @@
   color: var(--nx-faint);
 }
 
+/* 隐藏周末段控（课表预览标题行右侧；B2：六/日两个独立小开关） */
+.nx-tta-acts {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+}
+.nx-tta-hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: saturate(180%) blur(12px);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  border: 1px solid var(--nx-line);
+  border-radius: 8px;
+  padding: 1px 3px 1px 6px;
+}
+.nx-tta-hide-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--nx-faint);
+  margin-right: 2px;
+}
+.nx-tta-hide-btn {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--nx-ink-soft);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 2px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.nx-tta-hide-btn:hover:not(.on) {
+  background: rgba(47, 107, 255, 0.1);
+  color: var(--nx-ink);
+}
+/* 选中态 = accent 实底（与 aria-pressed 同源；两按钮各自独立开合） */
+.nx-tta-hide-btn.on {
+  background: var(--nx-accent);
+  color: #fff;
+}
+.nx-tta-hide-btn .n {
+  margin-left: 2px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+/* 「已隐藏」提示行：摘要（.nx-st.ok）下一行的淡色说明，只列被隐藏那天的内容 */
+.nx-tta-hidden-hint {
+  margin-top: 1px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--nx-faint);
+}
+@media (max-width: 420px) {
+  /* 窄屏：动作区整体换到标题下一行；「隐藏」段控作为一个整体不拆行 */
+  .nx-tta-head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .nx-tta-acts {
+    flex: 1 0 100%;
+  }
+}
+
 /* 时间轴预览 */
 .nx-tta {
   display: flex;
