@@ -5,7 +5,7 @@
 // 由组件以 $derived.by(() => fn()) 包裹获得响应式。
 // ═══════════════════════════════════════════════════════════════
 import { PAGE_SIZE, TAG } from '../core/constants';
-import { keyOf, lc, normSeq } from '../core/utils';
+import { isAbortError, keyOf, lc, normSeq } from '../core/utils';
 import { K, store } from '../storage/store';
 import { serverSearch, serverSearchStorm, isCodeLike, type SearchOpts } from '../api/search';
 import type { Course, ServerSearchResult } from '../domain/types';
@@ -351,14 +351,23 @@ export function gotoPage(n: number): void {
   search.uiPage = Math.min(Math.max(1, n), Math.max(1, totalPagesNow()));
 }
 
+// ─── 在途查询取消（新查询一发起就 abort 旧请求）───────────────────
+// 旧版只靠 serverSig 后验丢弃结果：旧请求仍会跑到 15s 超时，风暴护栏还会继续
+// 翻页/补抓/重试，白白打满代理 token。现在「新查询/新 loadAll 发起」时 abort
+// 上一枚控制器，取消沿 fetch → paged/runPool → serverSearch* 逐层原样上抛，
+// 上层凭 isAbortError 静默。只此一处触发取消：普通渲染与同一查询的重跑不误杀。
+let ssCtl: AbortController | null = null;
+
 export function loadAll(): void {
   if (search.loadingAll) return;
   search.loadingAll = true;
   search.loadAllNonce++;
   const sigAtStart = serverSig();
+  // 与当前查询共用同一控制器：新查询一发起即取消本次全量（旧版只能等请求自己跑完）
+  const signal = ssCtl?.signal;
   void (async () => {
     try {
-      const opts = Object.assign({}, search.optsSnapshot || buildSearchOpts(), { forceAll: true });
+      const opts = Object.assign({}, search.optsSnapshot || buildSearchOpts(), { forceAll: true, signal });
       const res = await withForeground(() => serverSearchStorm(toCtx(), opts));
       if (serverSig() !== sigAtStart) {
         console.warn(TAG, 'load all 过期丢弃（查询已变化）');
@@ -370,6 +379,8 @@ export function loadAll(): void {
         search.error = pageError(res);
       }
     } catch (e) {
+      // 被新查询取消：静默（不写 rows/error/loadingAll 之外的任何状态）
+      if (isAbortError(e)) return;
       console.warn(TAG, 'load all:', e);
     } finally {
       search.loadingAll = false;
@@ -399,6 +410,11 @@ function toCtx() {
 let ssTimer: ReturnType<typeof setTimeout> | undefined;
 export function scheduleServerQuery(immediate: boolean): void {
   clearTimeout(ssTimer);
+  // 取消时序：scheduleServerQuery（防抖/立即两支都走）→ abort 上一枚 → 新建控制器
+  // → 由本轮 runServerQuery 携带新 signal。旧查询的请求就此中断（DevTools 里 canceled），
+  // 不再空跑到 15s；旧轮的结果由 serverSig 后验与 AbortError 双保险丢弃。
+  ssCtl?.abort();
+  ssCtl = new AbortController();
   // 置真收口：每一次排定的服务端查询（防抖与立即）都在这里点亮「正在搜索」。
   // 旧版这行只写在 onInput 里、且排在 scheduleServerQuery 之后——onEnter/clearQuery/
   // setChip/setServerField/gotoPage(浏览跳页)/启动首查统统不置真，查询期间左上角
@@ -419,6 +435,12 @@ let ssBusy = false;
 let ssPending = false;
 
 export async function runServerQuery(): Promise<void> {
+  // 不经 scheduleServerQuery 的直接调用（错误态「重试」按钮）没有控制器：补建一枚，
+  // 让这一发同样可被下一次新查询取消
+  if (!ssCtl) ssCtl = new AbortController();
+  // 本轮沿用进入时的控制器：guard 循环的「同一查询重跑」不得借用新查询的 signal
+  // （新查询已 abort 旧控制器 → 本轮下一轮请求会立刻抛 AbortError 而不是双跑）
+  const sig = ssCtl.signal;
   if (ssBusy) {
     ssPending = true;
     return;
@@ -426,10 +448,17 @@ export async function runServerQuery(): Promise<void> {
   ssBusy = true;
   // 不经 scheduleServerQuery 的直接调用（错误态「重试」按钮）同样亮指示
   search.searching = true;
+  let aborted = false;
   try {
     for (let guard = 0; guard < 4; guard++) {
+      // 每轮开始判废：被取消就静默收口（不写 rows/error，也不消耗跳转意图）
+      if (sig.aborted) {
+        aborted = true;
+        break;
+      }
       const wantSig = serverSig();
       const opts = buildSearchOpts();
+      opts.signal = sig;
       const queryMode = !!(opts.kch || opts.kcm || opts.weekday || opts.section || opts.grade || opts.rxklxm || opts.kctsm || opts.onlyAvailable || opts.gradAvail);
       if (!queryMode) opts.page = search.browsePage || 1;
       let res;
@@ -437,6 +466,11 @@ export async function runServerQuery(): Promise<void> {
         res = queryMode
           ? await withForeground(() => serverSearchStorm(toCtx(), opts))
           : await withForeground(() => serverSearch(toCtx(), opts));
+        // 请求落地时已被取消：这批结果作废，静默退出（新查询的结果在路上）
+        if (sig.aborted) {
+          aborted = true;
+          break;
+        }
         if (queryMode && opts.kch && !(res.rows || []).length) {
           const poolHit = session.allCourses.find(c => c.name && (c.code === opts.kch || c.code.startsWith(opts.kch!)));
           if (poolHit) {
@@ -487,6 +521,11 @@ export async function runServerQuery(): Promise<void> {
           search.error = pageError(res);
         }
       } catch (e) {
+        // 取消不是查询失败：静默退出，不写 rows/error/browseHasMore，也不落 warn
+        if (isAbortError(e)) {
+          aborted = true;
+          break;
+        }
         console.warn(TAG, 'server search scheduled:', e);
         search.rows = search.rows || [];
         search.browseHasMore = false;
@@ -498,6 +537,8 @@ export async function runServerQuery(): Promise<void> {
         const snap: SearchOpts = { ...opts };
         delete snap['page'];
         delete snap['forceAll'];
+        // signal 属于当次请求：不进快照，否则 loadAll/补爬会捡到一枚（可能已 abort 的）旧信号
+        delete snap['signal'];
         search.optsSnapshot = snap;
         break;
       }
@@ -507,6 +548,7 @@ export async function runServerQuery(): Promise<void> {
     // 收尾（含异常路径）：只有确实没有后续查询在排队时才熄灭「正在搜索」——
     // 防抖定时器与 ssPending 续跑都算在途，否则上一轮刚结束的收尾会把
     // scheduleServerQuery 刚置真的指示覆盖成 false（假死根因之二）。
+    // 被取消的旧轮同样走此守卫：新查询的 ssTimer/ssPending 在途 → 指示不闪断。
     if (!ssPending && !ssTimer) search.searching = false;
   }
   if (ssPending) {
@@ -516,6 +558,8 @@ export async function runServerQuery(): Promise<void> {
   }
   // 防抖仍有后续查询：与 ssPending 同口径，指示与定位都留给下一轮收尾
   if (ssTimer) return;
+  // 被取消的旧轮不得消费跳转意图：定位交给新查询收尾时做（否则旧行/空 rows 会白清意图）
+  if (aborted) return;
   highlightJumpTarget();
 }
 
@@ -565,7 +609,8 @@ export async function highlightJumpTarget(): Promise<void> {
     console.log(TAG, '跳转目标未落在已探测页，自动补齐全量（共', search.totalRows, '行 /', search.totalPages, '页）:', code + '_' + normSeq(seq || '0'));
     const sigAt = serverSig();
     try {
-      const opts = Object.assign({}, search.optsSnapshot || buildSearchOpts(), { forceAll: true });
+      // 补爬同样属于读链路：带当前 signal，新查询/新全量发起时一起取消
+      const opts = Object.assign({}, search.optsSnapshot || buildSearchOpts(), { forceAll: true, signal: ssCtl?.signal });
       const res = await withForeground(() => serverSearchStorm(toCtx(), opts));
       // 补爬期间又发生跳转：旧意图作废，不动 rows / lastHit / 新意图
       if (search.jumpNonce !== nonce) return;
@@ -575,7 +620,9 @@ export async function highlightJumpTarget(): Promise<void> {
       search.incomplete = false;
       rows = search.rows || [];
       hit = targeted();
-    } catch {
+    } catch (e) {
+      // 补爬被取消：按旧 rows 判「未命中」再清码回顶会吃掉新查询的意图——留给新查询收尾
+      if (isAbortError(e)) return;
       /* fail-soft */
     }
   }

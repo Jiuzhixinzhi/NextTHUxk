@@ -11,11 +11,27 @@ export const normSeq = (s: string | number | undefined | null) => String(parseIn
 export const keyOf = (code: string | number, seq: string | number | undefined | null) =>
   String(code) + '_' + normSeq(seq);
 
-/** 固定并发度跑完一批异步任务 */
-export async function runPool<T>(items: T[], concurrency: number, fn: (item: T, idx: number) => Promise<void>): Promise<void> {
+/** 中止构造器（DOMException 缺失的环境退回同名 Error，判定口径一致） */
+export function abortError(msg = 'Aborted'): Error {
+  return typeof DOMException === 'function' ? new DOMException(msg, 'AbortError') : Object.assign(new Error(msg), { name: 'AbortError' });
+}
+
+/** 取消判定：上层据此静默（取消不是失败，不得写 rows/error、不得记 warn） */
+export function isAbortError(e: unknown): boolean {
+  if (!e || (typeof e !== 'object' && typeof e !== 'function')) return false;
+  return (e as { name?: unknown }).name === 'AbortError';
+}
+
+/** 固定并发度跑完一批异步任务。
+ *  第 4 参 signal：同一批任务内出队前判废——已取消则抛 AbortError 且不再启动新任务；
+ *  在途任务的取消由任务自身的请求 signal 负责（其 reject 会原样穿过 Promise.all）。 */
+export async function runPool<T>(items: T[], concurrency: number, fn: (item: T, idx: number) => Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) throw abortError();
   let i = 0;
   const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
     while (i < items.length) {
+      // 出队前判废：任一 worker 观察到取消即抛，Promise.all 立刻落定，其余 worker 不再取新任务
+      if (signal?.aborted) throw abortError();
       const idx = i++;
       await fn(items[idx]!, idx);
     }

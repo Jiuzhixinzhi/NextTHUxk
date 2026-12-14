@@ -2,10 +2,12 @@
 // NextTHUxk — 服务端课程搜索（kkxxSearch / 页签兜底）
 // 中文筛选参数（课名/教师）必须 gbkPercentEncode——GBK 页面 UTF-8 直发解出乱码
 // LIKE 匹配不到 → 0 行。风暴护栏：精确课号 1 页；≤25 全量；>25 探 5；页间 30ms 错峰。
+// 取消契约：SearchOpts.signal 一路下发到 fetchPage/runPool；AbortError 原样上抛，
+// 不得折成 pageKind:'unknown'（那是「异常页」，取消不是失败）。
 // ═══════════════════════════════════════════════════════════════
 import type { Course, Ctx, ServerSearchResult } from '../domain/types';
 import { TAG } from '../core/constants';
-import { keyOf, runPool, sleep } from '../core/utils';
+import { abortError, isAbortError, keyOf, runPool, sleep } from '../core/utils';
 import { fetchPage, fetchPost } from '../net/http';
 import { gbkPercentEncode } from '../net/gbk';
 import { creditsOf } from '../domain/credits';
@@ -88,6 +90,8 @@ export interface SearchOpts {
   onlyAvailable?: boolean;
   gradAvail?: boolean;
   forceAll?: boolean;
+  /** 调用方取消信号（新查询/新全量发起时 abort）：只走读链路，写接口不接此信号 */
+  signal?: AbortSignal;
 }
 
 // ─── 会话游标（上游 PR #46 同款核心：会话键 + 显式 reset）────────
@@ -115,15 +119,19 @@ function sessionKeyOf(ctx: Ctx, o: SearchOpts): string {
 }
 
 /** 裸发一次 kkxxSearch 重置服务端会话（不带筛选参数、不带 page） */
-async function resetSearchSession(ctx: Ctx): Promise<void> {
+async function resetSearchSession(ctx: Ctx, signal?: AbortSignal): Promise<void> {
   const { SEM, BASE } = ctx;
-  await fetchPage(BASE + '/xkBks.vxkBksJxjhBs.do?m=kkxxSearch&p_xnxq=' + encodeURIComponent(SEM) + '&_t=' + Date.now());
+  await fetchPage(BASE + '/xkBks.vxkBksJxjhBs.do?m=kkxxSearch&p_xnxq=' + encodeURIComponent(SEM) + '&_t=' + Date.now(), {
+    signal,
+  });
 }
 
 /** 单页服务端搜索（pageKind：ok=有行；empty=结果页但 0 行；unknown=异常页） */
 export async function serverSearch(ctx: Ctx, o: SearchOpts = {}): Promise<ServerSearchResult> {
   const { SEM, BASE } = ctx;
   if (!ctx.isZhjwxk && !ctx.isWebvpn) return { rows: [], pageKind: 'unknown' };
+  // 已取消：零请求直接抛（Storm 的每一页都经过这里，也是补抓轮的中断点）
+  if (o.signal?.aborted) throw abortError();
   const page = Math.max(1, o.page || 1);
   const enc = gbkPercentEncode;
   const parts = ['m=kkxxSearch', 'p_xnxq=' + encodeURIComponent(SEM)];
@@ -146,10 +154,13 @@ export async function serverSearch(ctx: Ctx, o: SearchOpts = {}): Promise<Server
   const needReset = key !== _searchSessionKey;
   let html: string;
   try {
-    if (needReset) await resetSearchSession(ctx);
-    html = await fetchPage(url);
+    if (needReset) await resetSearchSession(ctx, o.signal);
+    html = await fetchPage(url, { signal: o.signal });
+    // 落地即已取消：结果作废并按取消上抛（不得判成 ok/empty 写进上层）
+    if (o.signal?.aborted) throw abortError();
     if (needReset && !isSsoLoginHtml(html) && !isXkDeadHtml(html)) _searchSessionKey = key;
   } catch (e) {
+    if (isAbortError(e)) throw e;
     return { rows: [], pageKind: 'unknown', htmlHead: String(e instanceof Error ? e.message : e) };
   }
   if (isSsoLoginHtml(html)) {
@@ -210,7 +221,7 @@ export function parseTabGrid(html: string, attr: string): Course[] {
   return out;
 }
 
-export async function tabSearchByKch(ctx: Ctx, kch: string): Promise<Course[]> {
+export async function tabSearchByKch(ctx: Ctx, kch: string, signal?: AbortSignal): Promise<Course[]> {
   const { SEM, BASE } = ctx;
   if (!ctx.isZhjwxk && !ctx.isWebvpn) return [];
   const tabs = [
@@ -219,8 +230,9 @@ export async function tabSearchByKch(ctx: Ctx, kch: string): Promise<Course[]> {
     { m: 'bxSearch', flag: 'bx', attr: '必修' },
   ];
   for (const tab of tabs) {
+    if (signal?.aborted) throw abortError();
     try {
-      let fh = await fetchPage(BASE + '/xkBks.vxkBksXkbBs.do?m=' + tab.m + '&p_xnxq=' + SEM + '&tokenPriFlag=' + tab.flag + '&p_kch=' + encodeURIComponent(kch) + '&_t=' + Date.now());
+      let fh = await fetchPage(BASE + '/xkBks.vxkBksXkbBs.do?m=' + tab.m + '&p_xnxq=' + SEM + '&tokenPriFlag=' + tab.flag + '&p_kch=' + encodeURIComponent(kch) + '&_t=' + Date.now(), { signal });
       if (isXkDeadHtml(fh) || isSsoLoginHtml(fh)) continue;
       if (!/gridData\w*\s*=/.test(fh)) {
         const token = (fh.match(/name="token"\s+value="([^"]+)"/) || [])[1] || '';
@@ -230,7 +242,8 @@ export async function tabSearchByKch(ctx: Ctx, kch: string): Promise<Course[]> {
             BASE + '/xkBks.vxkBksXkbBs.do',
             new URLSearchParams({ m: tab.m, page: '', token, p_xnxq: SEM, tokenPriFlag: tab.flag, p_kch: kch, p_kcm: '', p_rxklxm: '' }),
           );
-        } catch {
+        } catch (e) {
+          if (isAbortError(e)) throw e;
           continue;
         }
       }
@@ -240,6 +253,8 @@ export async function tabSearchByKch(ctx: Ctx, kch: string): Promise<Course[]> {
         return rows;
       }
     } catch (e) {
+      // 取消不是「该页签失败」：原样上抛，别让护栏继续试下一个页签
+      if (isAbortError(e)) throw e;
       console.warn(TAG, 'tabSearch ' + tab.m + ':', e);
     }
   }
@@ -248,11 +263,13 @@ export async function tabSearchByKch(ctx: Ctx, kch: string): Promise<Course[]> {
 
 /** 风暴护栏版服务端搜索：精确课号 1 页；≤25 全量；>25 或未知探 5；forceAll 显式全量。 */
 export async function serverSearchStorm(ctx: Ctx, o: SearchOpts = {}): Promise<ServerSearchResult> {
+  // 循环（含下面的递归兜底）开始处判废：已取消则零请求抛出
+  if (o.signal?.aborted) throw abortError();
   const exactCode = !o.kcm && !!(o.kch || '').trim();
   const first = await serverSearch(ctx, { ...o, page: 1 });
   let rows = first.rows || [];
   if (!rows.length && exactCode && !/^\d+$/.test((o.kch || '').trim())) {
-    const tabRows = await tabSearchByKch(ctx, (o.kch || '').trim());
+    const tabRows = await tabSearchByKch(ctx, (o.kch || '').trim(), o.signal);
     if (tabRows.length) return { rows: tabRows, page: 1, hasMore: false, totalPages: 1, totalRows: tabRows.length, pageKind: 'ok', viaTab: true };
   }
   const tp = first.totalPages || 0;
@@ -266,32 +283,40 @@ export async function serverSearchStorm(ctx: Ctx, o: SearchOpts = {}): Promise<S
     // （服务端忽略 page 回吐首页内容）都算失败，进重试队列（上游 ad46dd3 同款）
     const runPages = async (ps: number[], concurrency: number, staggerMs: number): Promise<number[]> => {
       const fails: number[] = [];
-      await runPool(ps, concurrency, async (p, idx) => {
-        await sleep(staggerMs * (idx % concurrency));
-        try {
-          const r = await serverSearch(ctx, { ...o, page: p });
-          let added = 0;
-          (r.rows || []).forEach(row => {
-            // 精确课号深页护栏：教务忽略筛选回吐未过滤行，只收课号前缀命中（防污染池）
-            if (exactCode && !String(row.code || '').startsWith((o.kch || '').trim())) return;
-            const k = keyOf(row.code, row.seq);
-            if (!merged.has(k)) {
-              merged.set(k, row);
-              rows.push(row);
-              added++;
-            }
-          });
-          if (!(r.rows || []).length || added === 0) fails.push(p);
-        } catch (e) {
-          fails.push(p);
-          console.warn(TAG, 'server search page', p, e);
-        }
-      });
+      await runPool(
+        ps,
+        concurrency,
+        async (p, idx) => {
+          await sleep(staggerMs * (idx % concurrency));
+          try {
+            const r = await serverSearch(ctx, { ...o, page: p });
+            let added = 0;
+            (r.rows || []).forEach(row => {
+              // 精确课号深页护栏：教务忽略筛选回吐未过滤行，只收课号前缀命中（防污染池）
+              if (exactCode && !String(row.code || '').startsWith((o.kch || '').trim())) return;
+              const k = keyOf(row.code, row.seq);
+              if (!merged.has(k)) {
+                merged.set(k, row);
+                rows.push(row);
+                added++;
+              }
+            });
+            if (!(r.rows || []).length || added === 0) fails.push(p);
+          } catch (e) {
+            // 取消原样上抛：不进「失败页重试队列」（否则取消会被当成限流重试两轮）
+            if (isAbortError(e)) throw e;
+            fails.push(p);
+            console.warn(TAG, 'server search page', p, e);
+          }
+        },
+        o.signal,
+      );
       return fails;
     };
     let fails = await runPages(pages, 5, 30);
     // 失败页降并发降速重试两轮（教务/WebVPN 对连发限流：用户实锤「加载全部」47/427 只装下零头）
     for (let round = 0; round < 2 && fails.length; round++) {
+      if (o.signal?.aborted) throw abortError();
       console.warn(TAG, '翻页失败重试（第 ' + (round + 1) + ' 轮）:', fails.join(','));
       fails = await runPages(fails, 2, 250);
     }

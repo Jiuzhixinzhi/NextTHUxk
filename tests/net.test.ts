@@ -1,9 +1,11 @@
 // ═══════════════════════════════════════════════════════════════
-// NextTHUxk — net 层纯函数测试：WebVPN 壳页判定 / 重进冷却状态机 / HTTP 错误原因
+// NextTHUxk — net 层测试：WebVPN 壳页判定 / 重进冷却状态机 / HTTP 错误原因 /
+// fetch 取消合并（调用方 abort 与 15s 超时都必须能中止在途请求）
 // ═══════════════════════════════════════════════════════════════
-import { describe, expect, it } from 'vitest';
-import { extractHttpReason, isWebvpnShell, shouldReenter } from '../src/lib/net/http';
+import { describe, expect, it, vi } from 'vitest';
+import { extractHttpReason, fetchPage, isWebvpnShell, shouldReenter } from '../src/lib/net/http';
 import { isSsoLoginHtml, isXkDeadHtml } from '../src/lib/api/search';
+import { isAbortError } from '../src/lib/core/utils';
 
 describe('死页细分（SSO 登录页 vs 会话死页）', () => {
   it('SSO 特征命中（换票救不了）', () => {
@@ -84,5 +86,64 @@ describe('extractHttpReason（HTTP 错误原因）', () => {
   it('script / style / 注释不计入可见文本', () => {
     const html = '<script>var x = "最新数据未发布";</script><style>.a{}</style><!-- 最新数据未发布 --><p>出错了</p>';
     expect(extractHttpReason(html)).toBe('出错了');
+  });
+});
+
+// ─── fetch 取消（fetchWithTimeout 内部，经 fetchPage 观测） ─────
+// mock 全局 fetch：记录它收到的 signal，永不自行返回；signal abort → 以 AbortError 拒绝。
+// 断言「调用方 abort」与「15s 超时」两条取消路径都作用在同一枚合并 signal 上。
+function mockPendingFetch() {
+  const orig = globalThis.fetch;
+  const seen: AbortSignal[] = [];
+  globalThis.fetch = ((_url: string, opts: RequestInit) => {
+    const sig = opts.signal as AbortSignal;
+    seen.push(sig);
+    return new Promise<Response>((_resolve, reject) => {
+      sig.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    });
+  }) as typeof fetch;
+  return {
+    seen,
+    restore: () => {
+      globalThis.fetch = orig;
+    },
+  };
+}
+
+const rejectOf = (p: Promise<unknown>): Promise<unknown> => p.then(() => null, (e: unknown) => e);
+
+describe('fetch 取消合并（调用方 abort / 15s 超时）', () => {
+  it('调用方 abort 立即中断在途请求（signal 被合并，不是被覆盖）', async () => {
+    const mock = mockPendingFetch();
+    const ctl = new AbortController();
+    try {
+      const p = fetchPage('https://jw.example.test/x', { signal: ctl.signal });
+      expect(mock.seen).toHaveLength(1);
+      expect(mock.seen[0]).not.toBe(ctl.signal); // 合并（超时 + 调用方）而非直传
+      expect(mock.seen[0]!.aborted).toBe(false);
+      ctl.abort();
+      expect(mock.seen[0]!.aborted).toBe(true);
+      expect(isAbortError(await rejectOf(p))).toBe(true);
+    } finally {
+      mock.restore();
+    }
+  });
+
+  it('15s 超时仍生效：请求被中止，但按「失败」而非「取消」上抛', async () => {
+    vi.useFakeTimers();
+    const mock = mockPendingFetch();
+    try {
+      const p = fetchPage('https://jw.example.test/x');
+      expect(mock.seen[0]?.aborted).toBe(false);
+      vi.advanceTimersByTime(15000);
+      expect(mock.seen[0]?.aborted).toBe(true); // 超时定时器真的把请求掐了
+      const err = await rejectOf(p);
+      // 关键：不能是 AbortError——否则上层会把一次慢页超时当成「新查询取消」静默吞掉
+      expect(isAbortError(err)).toBe(false);
+      expect((err as Error).message).toContain('超时');
+    } finally {
+      mock.restore();
+      vi.useRealTimers();
+    }
   });
 });

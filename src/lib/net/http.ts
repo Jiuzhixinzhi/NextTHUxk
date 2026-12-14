@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 import { decodeBest } from './decode';
 import { TAG } from '../core/constants';
+import { isAbortError } from '../core/utils';
 
 /** 调用方 signal + 超时 signal 合并（任一 abort 即中止）。
  *  AbortSignal.any（Firefox 128+ / Chrome 116+）可用时直接用，旧引擎逐个转发兜底。 */
@@ -22,7 +23,10 @@ function mergeSignals(signals: AbortSignal[]): AbortSignal {
 
 /** 15s 超时（AbortController）：无超时则单请求挂起会卡死一切等待它的链路。
  *  调用方自带 signal 时必须合并——旧版 `...opts` 后直接写 signal 会盖掉调用方
- *  signal，上层「取消在途请求」的意图随之丢失。 */
+ *  signal，上层「取消在途请求」的意图随之丢失。
+ *  超时与取消都会让 fetch 以 AbortError 拒绝，但语义不同：调用方取消要原样上抛
+ *  AbortError（新查询发起，上层静默丢弃）；本方超时是「请求失败」，折成普通 Error
+ *  交给分页重试梯与错误提示——否则一次慢页超时会被当成取消，静默吞掉整个查询。 */
 async function fetchWithTimeout(url: string, opts: RequestInit): Promise<Response> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);
@@ -33,6 +37,9 @@ async function fetchWithTimeout(url: string, opts: RequestInit): Promise<Respons
       ...opts,
       signal: caller ? mergeSignals([ctl.signal, caller]) : ctl.signal,
     });
+  } catch (e) {
+    if (isAbortError(e) && !caller?.aborted) throw new Error('请求超时（15s）');
+    throw e;
   } finally {
     clearTimeout(timer);
   }

@@ -1,9 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
-// NextTHUxk — 并发分页抓取器测试（pagedFetch：重试 / EMPTY 吸收 / 熔断 / 补抓）
+// NextTHUxk — 并发分页抓取器测试（pagedFetch：重试 / EMPTY 吸收 / 熔断 / 补抓 / 取消）
 // 全部注入 fetchPage/parse，不触网；throttle/retryDelay/cooldown 压到最小。
 // ═══════════════════════════════════════════════════════════════
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { pagedFetch, type PagedOptions } from '../src/lib/net/paged';
+import { isAbortError } from '../src/lib/core/utils';
 
 /** 假教务：html 形如 'pg2'，parse 出 ['row2']；'empty' 视为空页。
  *  fetchPage(p)：p<=1 返回首页（与真实调用方 `p <= 1 ? fh : …` 契约一致），
@@ -27,6 +28,9 @@ const base = (over?: Partial<PagedOptions<string>>) => ({
 beforeAll(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
+
+/** 拿到 reject 的原因（断言 AbortError 用；DOMException 直接 toThrow 在部分环境不稳） */
+const rejectOf = (p: Promise<unknown>): Promise<unknown> => p.then(() => null, (e: unknown) => e);
 
 describe('pagedFetch · 正常分页', () => {
   it('expectPages=3 → 收齐三页（首页重复抓取由 dedupe 吸收）', async () => {
@@ -167,5 +171,104 @@ describe('pagedFetch · 补抓与熔断', () => {
       },
     }));
     expect(Math.max(...tried)).toBeLessThanOrEqual(3);
+  });
+});
+
+// ── 取消（signal）：新查询发起后旧请求必须立刻收手，不再翻页/重试/补抓 ──
+describe('pagedFetch · 取消', () => {
+  it('已 aborted → 零请求，直接抛 AbortError', async () => {
+    const ctl = new AbortController();
+    ctl.abort();
+    let calls = 0;
+    const err = await rejectOf(
+      pagedFetch(base({
+        signal: ctl.signal,
+        firstHtml: null,
+        fetchFirst: async () => {
+          calls++;
+          return 'pg1';
+        },
+        fetchPage: async (p) => {
+          calls++;
+          return p <= 1 ? 'pg1' : 'pg' + p;
+        },
+      })),
+    );
+    expect(calls).toBe(0); // 连 fetchFirst 都没发
+    expect(isAbortError(err)).toBe(true);
+  });
+
+  it('未取消的 signal 不影响正常分页', async () => {
+    const ctl = new AbortController();
+    const out = await pagedFetch(base({ signal: ctl.signal, dedupe: (x) => x }));
+    expect(out).toEqual(['row1', 'row2', 'row3']);
+  });
+
+  it('中途 abort → 后续页不再请求，抛 AbortError', async () => {
+    const ctl = new AbortController();
+    const tried: number[] = [];
+    const err = await rejectOf(
+      pagedFetch(base({
+        signal: ctl.signal,
+        expectPages: 10,
+        maxPages: 10,
+        concurrency: 1,
+        fetchPage: async (p) => {
+          tried.push(p);
+          if (p === 2) ctl.abort();
+          return p <= 1 ? 'pg1' : 'pg' + p;
+        },
+      })),
+    );
+    expect(isAbortError(err)).toBe(true);
+    expect(tried).toEqual([0, 1, 2]); // 第 3 页之后再没发过请求
+  });
+
+  it('单页重试梯不吞 AbortError：取消只发一次请求，不进 retry', async () => {
+    const ctl = new AbortController();
+    let calls = 0;
+    const err = await rejectOf(
+      pagedFetch(base({
+        signal: ctl.signal,
+        expectPages: 4,
+        maxPages: 4,
+        concurrency: 1,
+        fetchPage: async (p) => {
+          calls++;
+          if (p === 2) {
+            ctl.abort();
+            throw new DOMException('Aborted', 'AbortError');
+          }
+          return p <= 1 ? 'pg1' : 'pg' + p;
+        },
+      })),
+    );
+    expect(isAbortError(err)).toBe(true);
+    expect(calls).toBe(3); // p=0,1,2；retry 默认 2 次也没重发
+  });
+
+  it('补抓轮不吞 AbortError：缺页补抓被取消 → 上抛而不是 fail-soft 收尾', async () => {
+    const ctl = new AbortController();
+    let page2Calls = 0;
+    const err = await rejectOf(
+      pagedFetch(base({
+        signal: ctl.signal,
+        expectPages: 4,
+        maxPages: 4,
+        concurrency: 1,
+        retry: 0,
+        fetchPage: async (p) => {
+          if (p === 2) {
+            page2Calls++;
+            if (page2Calls === 1) throw new Error('transient'); // 首轮缺页 → 进补抓
+            ctl.abort();
+            throw new DOMException('Aborted', 'AbortError');
+          }
+          return p <= 1 ? 'pg1' : 'pg' + p;
+        },
+      })),
+    );
+    expect(isAbortError(err)).toBe(true);
+    expect(page2Calls).toBe(2); // 只有补抓那一次尝试
   });
 });
