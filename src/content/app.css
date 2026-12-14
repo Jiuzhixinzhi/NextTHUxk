@@ -409,6 +409,17 @@
   color: var(--nx-green);
   font-weight: 600;
 }
+/* 通识课组（决策稿 2026-12-14 方案 A）：四大组共用中性底、不新增彩色；
+   「通识 · 组名」组名加粗提层次，避免与概率红黄绿、校评/社区绿徽章抢注意力 */
+.nx-tag-ts {
+  background: rgba(28, 39, 64, 0.06);
+  color: #3f4a5a;
+  font-weight: 700;
+}
+.nx-tag-ts b {
+  color: var(--nx-ink);
+  font-weight: 800;
+}
 /* 展开/折叠行共用的教师·课序·时间合并小字 */
 .nx-tagline-soft {
   flex: 1 1 160px;

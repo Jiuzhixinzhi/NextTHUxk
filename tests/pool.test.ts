@@ -107,6 +107,28 @@ describe('mergePoolRows（搜索行入池）', () => {
     expect(res.filled).toBeGreaterThan(0);
   });
 
+  it('通识课组/课程特色随入池行回填：旧行缺字段才转发，已有值不覆盖', () => {
+    // 已选/候补行来自已选表（没有通识课组/课程特色两列）：搜索同课后补上标签所需字段
+    const pool: Course[] = [
+      c({ code: 'A', seq: '01', selected: true }),
+      c({ code: 'B', seq: '01', isCandidate: true, tongshiGroup: '社科课组', courseFeature: '实践课' }),
+    ];
+    const res = mergePoolRows(pool, [
+      c({ code: 'A', seq: '1', tongshiGroup: 'TS1', courseFeature: '新生研讨课' }),
+      c({ code: 'B', seq: '1', tongshiGroup: 'TS3', courseFeature: '专题研讨课' }),
+    ]);
+    expect(res.added).toBe(0);
+    expect(pool[0]).toMatchObject({ tongshiGroup: 'TS1', courseFeature: '新生研讨课' });
+    // 已有值保持（搜索行不是权威源，不覆盖池行/候补行的既有归组）
+    expect(pool[1]).toMatchObject({ tongshiGroup: '社科课组', courseFeature: '实践课' });
+  });
+
+  it('通识课组：新行空值不清旧值（空串/缺字段均不写入）', () => {
+    const pool: Course[] = [c({ tongshiGroup: 'TS2' })];
+    mergePoolRows(pool, [c({ tongshiGroup: '' }), c({})]);
+    expect(pool[0]!.tongshiGroup).toBe('TS2');
+  });
+
   it('空输入短路', () => {
     expect(mergePoolRows([], [])).toEqual({ added: 0, filled: 0 });
   });

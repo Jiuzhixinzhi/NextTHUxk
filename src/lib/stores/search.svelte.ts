@@ -13,6 +13,7 @@ import { isSportsCourse } from '../domain/flags';
 import { markRows } from '../domain/marks';
 import { findJumpTarget } from '../domain/jump';
 import { conflictsWithPreview } from '../domain/conflict';
+import { tongshiGroupOf } from '../domain/tongshi';
 import { mergeRows, previewConflictSpans, session } from './session.svelte.ts';
 import { onLaunchDone, onSelectedChanged, withForeground } from './bus.svelte.ts';
 
@@ -131,8 +132,6 @@ function entryMatchesQ(c: Course, q: string): boolean {
   return lc(c.name).includes(q) || lc(c.code).includes(q) || lc(c.teacher).includes(q);
 }
 
-const TS_MAP: Record<string, string> = { TS1: '人文课组', TS2: '社科课组', TS3: '艺术课组', TS4: '科学课组' };
-
 function computeDisplayed(): Course[] {
   const f = search.chip;
   let list: Course[];
@@ -188,9 +187,8 @@ function computeDisplayed(): Course[] {
     });
   }
   const tsVal = search.server.tongshi;
-  if (tsVal) {
-    list = list.filter(c => (c.tongshiGroup || '').includes(TS_MAP[tsVal] || ''));
-  }
+  // 通识课组：原值是 TS 代码或中文全称，识别口径统一走 domain/tongshi（卡片标签同源）
+  if (tsVal) list = list.filter(c => tongshiGroupOf(c.tongshiGroup)?.key === tsVal);
   const featVal = search.server.feature;
   if (featVal) list = list.filter(c => (c.courseFeature || '').includes(featVal));
   const gradeVal = search.server.grade;

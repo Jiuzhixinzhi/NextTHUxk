@@ -3,6 +3,7 @@
   import { allowedFlags, entryBaseFlag, flagName, typeCodeToFlag } from '../../lib/domain/flags';
   import { ORIGIN_COLORS } from '../../lib/domain/time';
   import { courseCardModel, type ChainNode } from '../../lib/domain/card-model';
+  import { tongshiGroupOf } from '../../lib/domain/tongshi';
   import { deptCodeFromCode, deptNameOf } from '../../lib/api/dept';
   import { scoreBuckets, lowScoreCount, scoreLv } from '../../lib/domain/scores';
   import { session, doChangeVolunteer, doSubmitCourse, dropCourseFlow, setPriorityMine } from '../../lib/stores/session.svelte.ts';
@@ -71,6 +72,8 @@
   const conflictMini = $derived(model.conflictMini);
   const subText = $derived(model.subText);
   const origins = $derived(model.origins);
+  /** 通识课组标签（决策稿 2026-12-14 方案 A）：只有能认出四大课组的课才显示，非通识不占位 */
+  const tsGroup = $derived(tongshiGroupOf(course.tongshiGroup));
   const selZyDisp = $derived(model.selZyDisp);
   /** 教务已声明优先志愿（池行权威）：概率走优先通道、隐藏「我符合优先」开关 */
   const zyPri = $derived(model.zyPri);
@@ -330,6 +333,9 @@
         <span class="nx-tag" style="color:#fff;background:{ORIGIN_COLORS[origins] || '#666'};border:none;">{origins}</span>
       {/if}
       {@render selTag()}
+      {#if tsGroup}
+        <span class="nx-tag nx-tag-ts" title="{tsGroup.full}">通识 · <b>{tsGroup.short}</b></span>
+      {/if}
       {#if subText}
         <span class="nx-tagline-soft" title="{course.time}">{subText}</span>
       {/if}

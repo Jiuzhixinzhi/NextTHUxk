@@ -52,6 +52,10 @@ export function mergePoolRows(pool: Course[], rows: Course[], onParsedRow?: (row
       if (!ex.credits && r.credits) ex.credits = r.credits;
       if (!ex.department && r.department) ex.department = r.department;
       if (!ex.xkTextNote && r.xkTextNote) ex.xkTextNote = r.xkTextNote;
+      // 通识课组/课程特色：已选/候补行（来自已选表，无这两列）借搜索行补上；
+      // 已有值不覆盖（搜索行只是同一课班的另一份解析，不是权威源）
+      if (!ex.tongshiGroup && r.tongshiGroup) ex.tongshiGroup = r.tongshiGroup;
+      if (!ex.courseFeature && r.courseFeature) ex.courseFeature = r.courseFeature;
       // 优先志愿标记：教务已选表/候补表解析出的声明（zy 恒 0）不得被池内旧行吞掉
       if (r.zyPri && !ex.zyPri) {
         ex.zyPri = true;
