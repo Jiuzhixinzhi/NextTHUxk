@@ -38,6 +38,7 @@ src/
    │                       # draft（构建/差量 diff）· plancov（培养方案覆盖）· pool（池合并单接缝）·
    │                       # card-model（courseCardModel 视图模型）· backfill（回填纯核）· zy（志愿号分配）· match
    │                       # · xk-response（写响应分派：showMsg 通知/成功拒绝/未确认 + 课序拼写）
+   │                       # · tongshi（通识课组：TS 代码/中文名双认，卡片标签与筛共同源）
    ├─ api/                 # 服务端 IO：dept（院系码）· search（serverSearch/风暴护栏/tabSearch 兜底）· records
    │                       # （已选/候补/一级课表/分类属性/课余量/详情）· volunteers（BR/Ty 定向拉取）·
    │                       # write（token 链/pollUntil/选退课/志愿调整）
@@ -47,7 +48,7 @@ src/
                            # session（池/已选/候补/课余量/培养方案/手动占用/行合并）
                            # launch（启动编排根：两阶段抓取/横幅/学期与工作台生命周期）· backfill（回填 IO 接线）
                            # zy（志愿号解析与缓存水合）· search（查询/筛选/分页/跳转定位）· drafts（草稿集/活跃草稿/冲突阻断/提交差量）
-                           # volunteer（volMap+检查点窗口缓存+按需补拉自愈）· backup · modal · toast · bus · uicards · probhist
+                           # volunteer（volMap+检查点窗口缓存+按需补拉自愈）· view（课表视图偏好：隐藏六/日，按学期记忆）· backup · modal · toast · bus · uicards · probhist
 └─ tests/                  # vitest：时间/冲突/概率/GBK/差量/方案覆盖/池/回填/志愿号/解码
 ```
 
