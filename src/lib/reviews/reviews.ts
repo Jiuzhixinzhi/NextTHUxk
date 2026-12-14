@@ -35,6 +35,9 @@ const tKey = (tokens: string[]) => tokens.slice().sort().join('\u0002');
 interface S {
   ready: boolean;
   loadingPromise: Promise<boolean> | null;
+  /** 最近一次索引拉取失败（UI 据此区分「索引失败」与「这门课没点评」） */
+  failed: boolean;
+  lastError: string;
   entries: TbEntry[];
   bySqid: Map<string, TbEntry>;
   byNameT: Map<string, TbEntry[]>;
@@ -46,6 +49,8 @@ interface S {
 const S: S = {
   ready: false,
   loadingPromise: null,
+  failed: false,
+  lastError: '',
   entries: [],
   bySqid: new Map(),
   byNameT: new Map(),
@@ -54,9 +59,18 @@ const S: S = {
   stats: null,
 };
 
-let onIndexChange: (() => void) | null = null;
-export function setOnIndexChange(fn: (() => void) | null) {
-  onIndexChange = fn;
+/** 索引就绪订阅（多订阅）：launch 借此把池行与搜索行一起重挂。
+ *  单个订阅抛错不影响其余（fail-soft，与 reviews 铁律一致）。 */
+const indexChangeSubs: (() => void)[] = [];
+/** 旧单槽 API 的兼容槽（行为与旧版一致：只保留一个） */
+let legacyIndexChange: (() => void) | null = null;
+
+export function onIndexChange(fn: () => void): void {
+  if (!indexChangeSubs.includes(fn)) indexChangeSubs.push(fn);
+}
+
+export function setOnIndexChange(fn: (() => void) | null): void {
+  legacyIndexChange = fn;
 }
 
 export function tbStats(): Record<string, number> | null {
@@ -112,16 +126,60 @@ function buildMaps(idx: { courses: Record<string, TbEntry> }) {
   S.ready = true;
 }
 
-async function fetchIndex(): Promise<{ v: number; ts: number; courses: Record<string, TbEntry> }> {
-  const res = await fetch(TB_DATA + 'with_comment_index.json', { credentials: 'omit' });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return slimIndex(await res.json());
+const IDX_TIMEOUT = 15000;
+
+/** 超时信号：AbortSignal.timeout（Firefox 128+）优先，旧引擎用 AbortController 兜底。
+ *  无超时的索引请求会一直挂起——「重试」按钮也跟着卡死（旧版 fetchIndex 无超时）。 */
+function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => void } {
+  const timeoutFn = (AbortSignal as unknown as { timeout?: (ms: number) => AbortSignal }).timeout;
+  if (typeof timeoutFn === 'function') {
+    try {
+      return { signal: timeoutFn.call(AbortSignal, ms), clear: () => {} };
+    } catch {
+      /* 旧引擎（无静态 timeout）：落回 controller */
+    }
+  }
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new DOMException('timeout', 'TimeoutError')), ms);
+  return { signal: ctl.signal, clear: () => clearTimeout(timer) };
 }
 
-/** SWR：先秒用缓存建图；超 TTL 后台静默刷新（单飞行） */
-export function ensureIndex(): Promise<boolean> {
+/** 失败原因（可读文案：UI 直接展示，console 同一口径） */
+function reasonOf(e: unknown): string {
+  if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+    return '请求超时（' + Math.round(IDX_TIMEOUT / 1000) + 's）';
+  }
+  if (e instanceof TypeError) return '网络请求失败（' + (e.message || 'fetch failed') + '）';
+  if (e && typeof e === 'object' && 'message' in e) {
+    const msg = String((e as { message?: unknown }).message || '').trim();
+    if (msg) return msg;
+  }
+  const s = String(e || '').trim();
+  return s || '未知错误';
+}
+
+async function fetchIndex(): Promise<{ v: number; ts: number; courses: Record<string, TbEntry> }> {
+  const t = timeoutSignal(IDX_TIMEOUT);
+  try {
+    const res = await fetch(TB_DATA + 'with_comment_index.json', { credentials: 'omit', signal: t.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return slimIndex(await res.json());
+  } finally {
+    t.clear();
+  }
+}
+
+/** SWR：先秒用缓存建图；超 TTL 后台静默刷新（单飞行）。
+ *  force=true 跳过 TTL 直接重拉（失败态「重试」入口）。
+ *  loadingPromise 必须在 finally 复位：旧版永不复位，索引失败一次后所有调用都拿已落定的
+ *  旧 promise → 永不重试，弹窗把「索引失败」永久静默成「这门课没点评」。 */
+export function ensureIndex(force = false): Promise<boolean> {
   if (S.loadingPromise) return S.loadingPromise;
   S.loadingPromise = (async () => {
+    if (force) {
+      S.failed = false;
+      S.lastError = '';
+    }
     let cached: { v: number; ts: number; courses: Record<string, TbEntry> } | null = null;
     let cachedTs = 0;
     try {
@@ -138,11 +196,13 @@ export function ensureIndex(): Promise<boolean> {
         console.warn(TAG + '[TB]', 'cache build fail', e);
       }
     }
-    const fresh = !!(cached && Date.now() - cachedTs < IDX_TTL);
+    const fresh = !force && !!(cached && Date.now() - cachedTs < IDX_TTL);
     if (!fresh) {
       try {
         const idx = await fetchIndex();
         buildMaps(idx);
+        S.failed = false;
+        S.lastError = '';
         reattachIt();
         try {
           await store.set(K.tbookIdx, idx);
@@ -151,12 +211,16 @@ export function ensureIndex(): Promise<boolean> {
           console.warn(TAG + '[TB]', 'idx save fail', e);
         }
       } catch (e) {
-        console.warn(TAG + '[TB]', 'index fetch fail', e instanceof Error ? e.message : e);
+        S.failed = true;
+        S.lastError = reasonOf(e);
+        console.warn(TAG + '[TB]', 'index fetch fail', S.lastError);
       }
     } else {
       fetchIndex()
         .then(idx => {
           buildMaps(idx);
+          S.failed = false;
+          S.lastError = '';
           reattachIt();
           try {
             store.set(K.tbookIdx, idx);
@@ -165,18 +229,36 @@ export function ensureIndex(): Promise<boolean> {
             /* noop */
           }
         })
-        .catch(() => {});
+        .catch(e => {
+          // 缓存索引仍可用，但后台刷新确实失败：同样进失败态（原因可读，UI 只在无 entry 时展示）
+          S.failed = true;
+          S.lastError = reasonOf(e);
+          console.warn(TAG + '[TB]', 'index refresh fail', S.lastError);
+        });
     }
     return S.ready;
-  })();
+  })().finally(() => {
+    // 单飞行闸门复位：失败/成功都放开，下一次调用可重新拉取（旧版失败永久静默的根因）
+    S.loadingPromise = null;
+  });
   return S.loadingPromise;
 }
 
+/** 失败态「重试」入口：清失败标记并强制重拉索引；成功后走 reattachIt 重挂池行/搜索行 */
+export function retryIndex(): Promise<boolean> {
+  S.failed = false;
+  S.lastError = '';
+  return ensureIndex(true);
+}
+
 function reattachIt() {
-  try {
-    if (onIndexChange) onIndexChange();
-  } catch {
-    /* fail-soft */
+  const subs = legacyIndexChange ? [legacyIndexChange, ...indexChangeSubs] : indexChangeSubs.slice();
+  for (const fn of subs) {
+    try {
+      fn();
+    } catch {
+      /* fail-soft：单个订阅抛错不阻断其余 */
+    }
   }
 }
 
@@ -310,4 +392,9 @@ export function tbStars(avg: number | string): string {
 
 export function tbReady(): boolean {
   return S.ready;
+}
+
+/** 索引只读状态：组件据此区分「索引加载失败」与「这门课还没有点评」 */
+export function tbIndexState(): { ready: boolean; failed: boolean; error: string } {
+  return { ready: S.ready, failed: S.failed, error: S.lastError };
 }

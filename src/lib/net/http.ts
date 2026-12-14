@@ -4,15 +4,79 @@
 import { decodeBest } from './decode';
 import { TAG } from '../core/constants';
 
-/** 15s 超时（AbortController）：无超时则单请求挂起会卡死一切等待它的链路 */
+/** 调用方 signal + 超时 signal 合并（任一 abort 即中止）。
+ *  AbortSignal.any（Firefox 128+ / Chrome 116+）可用时直接用，旧引擎逐个转发兜底。 */
+function mergeSignals(signals: AbortSignal[]): AbortSignal {
+  const any = (AbortSignal as unknown as { any?: (list: AbortSignal[]) => AbortSignal }).any;
+  if (typeof any === 'function') return any(signals);
+  const ctl = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      ctl.abort(s.reason);
+      break;
+    }
+    s.addEventListener('abort', () => ctl.abort(s.reason), { once: true });
+  }
+  return ctl.signal;
+}
+
+/** 15s 超时（AbortController）：无超时则单请求挂起会卡死一切等待它的链路。
+ *  调用方自带 signal 时必须合并——旧版 `...opts` 后直接写 signal 会盖掉调用方
+ *  signal，上层「取消在途请求」的意图随之丢失。 */
 async function fetchWithTimeout(url: string, opts: RequestInit): Promise<Response> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 15000);
+  const caller = opts.signal || null;
   try {
-    return await fetch(url, { credentials: 'include', ...opts, signal: ctl.signal });
+    return await fetch(url, {
+      credentials: 'include',
+      ...opts,
+      signal: caller ? mergeSignals([ctl.signal, caller]) : ctl.signal,
+    });
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ─── HTTP 错误原因（纯函数，可单测） ──────────────────────────
+/** 从错误响应 HTML 提取可读原因：去脚本/样式/注释/标签、压空白后
+ *  ①「最新数据…未发布」→ 归一为「最新数据尚未发布」；
+ *  ②否则取可见文本前 80 字；③无可见文本返回 ''。 */
+export function extractHttpReason(html: string): string {
+  const text = String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text) return '';
+  if (/最新数据[\s\S]{0,40}?未发布/.test(text)) return '最新数据尚未发布';
+  return text.slice(0, 80);
+}
+
+/** 错误分支专用：按各抓取函数既有 charset 规则解码响应体（只在 !ok 分支读流）。
+ *  'page' = fetchPageRaw（声明优先 / 探测兜底）；'probe' = fetchPageDual（双解码取最优）；
+ *  'post' = fetchPost（教务表单响应默认 GBK）。 */
+async function decodeErrorBody(resp: Response, url: string, mode: 'page' | 'probe' | 'post'): Promise<string> {
+  const buf = await resp.arrayBuffer();
+  if (mode === 'probe') return decodeBest(buf, url);
+  const ct = (resp.headers.get('content-type') || '').toLowerCase();
+  if (mode === 'post') return new TextDecoder(ct.includes('utf-8') ? 'utf-8' : 'gbk').decode(buf);
+  if (ct.includes('gb')) return new TextDecoder('gbk').decode(buf);
+  if (ct.includes('utf-8')) return new TextDecoder('utf-8').decode(buf);
+  return decodeBest(buf, url);
+}
+
+/** !ok → 带原因的 Error（原因取错误页可见文本；错误体读不到时只留状态码） */
+async function httpFailure(resp: Response, url: string, mode: 'page' | 'probe' | 'post'): Promise<Error> {
+  let reason = '';
+  try {
+    reason = extractHttpReason(await decodeErrorBody(resp, url, mode));
+  } catch {
+    /* 错误体不可读（流已消费/截断）：仅报状态码 */
+  }
+  return new Error('HTTP ' + resp.status + (reason ? ' · ' + reason : ''));
 }
 
 // ─── WebVPN 壳页自愈（上游 v2.0.1 同款语义） ──────────────────
@@ -75,7 +139,7 @@ async function withShellHeal<T>(raw: () => Promise<T>, textOf: (t: T) => string)
  *  换票钩子抓入口根必须用原体——入口根若也是壳页要如实诊断而非再触发重进。 */
 export async function fetchPageRaw(url: string, opts: RequestInit = {}): Promise<string> {
   const resp = await fetchWithTimeout(url, opts);
-  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  if (!resp.ok) throw await httpFailure(resp, url, 'page');
   const buf = await resp.arrayBuffer();
   const ct = (resp.headers.get('content-type') || '').toLowerCase();
   if (ct.includes('gb')) return new TextDecoder('gbk').decode(buf);
@@ -93,7 +157,7 @@ export async function fetchPageDual(url: string, opts: RequestInit = {}): Promis
   return withShellHeal(
     async () => {
       const resp = await fetchWithTimeout(url, opts);
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) throw await httpFailure(resp, url, 'probe');
       const buf = await resp.arrayBuffer();
       return {
         gbk: new TextDecoder('gbk').decode(buf),
@@ -114,7 +178,7 @@ export async function fetchPost(url: string, body: URLSearchParams | string): Pr
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
       });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) throw await httpFailure(resp, url, 'post');
       const buf = await resp.arrayBuffer();
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
       if (ct.includes('utf-8')) return new TextDecoder('utf-8').decode(buf);

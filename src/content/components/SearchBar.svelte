@@ -10,7 +10,15 @@
   let idx = $state(-1);
   // 联想武装：仅用户真实键入激活；jumpTo/pick 等程序性改 q 不应弹出（课表点击定位场景）
   let suggestArmed = $state(false);
+  // IME 组合期（拼音/五笔候选未落字）：期间不发服务端查询、不弹联想；
+  // compositionend 才按最终文本查一次（浏览器随后可能重复发 input，交给既有防抖吸收）
+  let composing = $state(false);
   let blurT: ReturnType<typeof setTimeout>;
+
+  /** 原生 input 事件是否处于 IME 组合中（Svelte 的 oninput 签名是裸 Event） */
+  function isImeComposing(e: Event): boolean {
+    return !!(e as InputEvent).isComposing;
+  }
 
   /** 正在查询（store 单一真相：不改本地副本，防抖/立即/翻页/启动首查全走同一指示） */
   const busy = $derived(search.searching);
@@ -82,6 +90,8 @@
       return;
     }
     if (ev.key === 'Enter') {
+      // IME 组合确认的 Enter（keyCode 229 是 Safari/旧引擎的兜底信号）不能当提交
+      if (ev.isComposing || ev.keyCode === 229) return;
       if (suggestOpen && items.length) pick(idx >= 0 ? idx : 0);
       else onEnter();
       return;
@@ -99,11 +109,27 @@
       value={search.q}
       aria-busy={busy}
       oninput={(e) => {
+        // 组合期（候选窗未落字）不发查询：每敲一个字母都查既费请求，又会让联想跟着拼音串闪
+        if (isImeComposing(e) || composing) return;
         onInput((e.currentTarget as HTMLInputElement).value);
         suggestArmed = true;
       }}
+      oncompositionstart={() => {
+        composing = true;
+        hide(); // 候选窗就贴在输入框下方，联想下拉同时开着会互相遮挡/误导
+      }}
+      oncompositionend={(e) => {
+        composing = false;
+        // 组合结束按最终文本补查一次；随后浏览器可能再发一次 input，
+        // 同一文本的第二次调用只会重置 500ms 防抖定时器（不会多打一次服务端）
+        suggestArmed = true;
+        onInput((e.currentTarget as HTMLInputElement).value);
+      }}
       onkeydown={onKeydown}
       onblur={() => {
+        // 保险：组合中被移焦（个别引擎可能不发 compositionend）不留粘住的 composing，
+        // 否则之后所有键入都会被 if (composing) 吞掉
+        composing = false;
         clearTimeout(blurT);
         blurT = setTimeout(hide, 150);
       }}

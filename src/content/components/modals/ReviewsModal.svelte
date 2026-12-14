@@ -1,6 +1,15 @@
 <script lang="ts">
   import { session } from '../../../lib/stores/session.svelte.ts';
-  import { ensureIndex, tbMatch, tbFetchReviews, tbCourseUrl, tbWriteUrl, tbStars } from '../../../lib/reviews/reviews';
+  import {
+    ensureIndex,
+    retryIndex,
+    tbIndexState,
+    tbMatch,
+    tbFetchReviews,
+    tbCourseUrl,
+    tbWriteUrl,
+    tbStars,
+  } from '../../../lib/reviews/reviews';
   import { keyOf } from '../../../lib/core/utils';
   import type { TbEntry } from '../../../lib/domain/types';
 
@@ -12,17 +21,36 @@
     results: null as { rating: number; score?: string; created_at?: string; comment?: string }[] | null,
     error: '',
   });
+  /** 索引失败态：仅「索引不可用且本课无 entry」时展示，把旧版「索引失败」和
+   *  「这门课没点评」同屏静默的两种情况分开（旧版连重试入口都没有） */
+  let indexFailed = $state(false);
+  let indexError = $state('');
+  let retrying = $state(false);
+  /** 重试代数：retryIndex 成功后 nonce++ → 本 effect 重跑，
+   *  tbMatch 才能在重建的索引上重新匹配并拉正文（旧版成功后仍读旧的空图） */
+  let nonce = $state(0);
+  let runId = 0;
 
   $effect(() => {
     const c0 = code;
     const s0 = seq;
+    // 读一次 nonce 即登记依赖：点「重试」→ 索引重拉 → 从这里整段重跑
+    const n0 = nonce;
+    const run = ++runId;
     void (async () => {
       reviews.loading = true;
       reviews.results = null;
       reviews.error = '';
       reviews.entry = null;
+      indexFailed = false;
+      indexError = '';
       const c = session.allCourses.find((x) => keyOf(x.code, x.seq) === keyOf(c0, s0)) || session.candidateCourses.find((x) => x.code === c0);
       await ensureIndex().catch(() => {});
+      // 期间换了课程 / 又点了一次重试：本次结果作废，不得写别人要用的状态
+      if (run !== runId || n0 !== nonce) return;
+      const st = tbIndexState();
+      indexFailed = st.failed;
+      indexError = st.error;
       try {
         reviews.entry = c ? tbMatch(c) : null;
       } catch {
@@ -32,18 +60,36 @@
       if (e) {
         try {
           const data = await tbFetchReviews(e.sqid);
+          if (run !== runId || n0 !== nonce) return;
           reviews.results = data.results as never;
         } catch {
+          if (run !== runId || n0 !== nonce) return;
           reviews.error = '点评加载失败（网络原因），稍后重试';
         }
       }
       reviews.loading = false;
     })();
   });
+
+  async function retry() {
+    if (retrying) return;
+    retrying = true;
+    try {
+      await retryIndex();
+    } finally {
+      retrying = false;
+    }
+    nonce++;
+  }
 </script>
 
 {#if reviews.loading}
   <div class="nx-modal-loading"><span class="nx-spin"></span> 正在加载点评…</div>
+{:else if indexFailed && !reviews.entry}
+  <div class="nx-modal-loading" style="flex-direction:column;gap:10px;">
+    <span>社区点评索引加载失败{indexError ? '（' + indexError + '）' : ''}</span>
+    <button type="button" class="nx-stage-btn" disabled={retrying} onclick={retry}>{retrying ? '重试中…' : '重试'}</button>
+  </div>
 {:else}
   {#if reviews.entry}
     <div class="nx-tb-head">
@@ -66,11 +112,13 @@
   </div>
   {#if reviews.error}
     <div class="nx-modal-loading">{reviews.error}</div>
-  {:else if reviews.results === null}
+  {:else if reviews.entry && reviews.results === null}
+    <!-- 只在有 entry（正在拉正文）时转圈：无 entry 时 results 恒为 null，
+         旧版会让「这门课还没有点评」下面永远挂一行「拉取正文…」 -->
     <div class="nx-modal-loading"><span class="nx-spin"></span> 拉取正文…</div>
-  {:else if reviews.results.length === 0}
+  {:else if reviews.results && reviews.results.length === 0}
     <div class="nx-modal-loading">暂无点评正文</div>
-  {:else}
+  {:else if reviews.results}
     {#each reviews.results as r, i (i)}
       <div class="nx-tb-item">
         <div class="nx-tb-item-head">

@@ -29,8 +29,9 @@ import { backfillCandidateMeta, backfillSelTimes, resetBfBudget, type SelBackfil
 import { zyCacheHydrate, resolveZyMissing } from './zy.svelte.ts';
 import { markLaunchStart, emitLaunchDone } from './bus.svelte.ts';
 import { checkUpdate } from '../update/check';
-import { ensureIndex, tbAttach, setOnIndexChange } from '../reviews/reviews';
+import { ensureIndex, tbAttach, onIndexChange } from '../reviews/reviews';
 import { loadDrafts } from './drafts.svelte.ts';
+import { search } from './search.svelte.ts';
 
 // ─── 横幅（更新/危险版本；唯一写者=本模块的更新检查接线）────────
 
@@ -63,6 +64,21 @@ export function retrySelBackfill(): void {
 }
 
 // ─── 启动编排（阶段序列：已选首屏 → 并行到货 → 后台尾部）────────
+
+/** 社区评价索引就绪（首载 / 重试成功）→ 重挂展示副本。
+ *  旧版只重挂 session.allCourses：索引晚于首查落地时 search.rows（展示副本）永远没有
+ *  _tbRef → 搜索结果的评分徽章与按点评排序一直缺。注册用模块级函数，重复 launch
+ *  （切学期/重开工作台）由 onIndexChange 的同一性去重。 */
+function onTbIndexReady(): void {
+  if (session.allCourses.length) {
+    const r = tbAttach(session.allCourses);
+    console.log(TAG, '[TB] 社区评价匹配', r.matched + '/' + r.total);
+  }
+  if (search.rows && search.rows.length) {
+    const r = tbAttach(search.rows);
+    console.log(TAG, '[TB] 搜索行评价匹配', r.matched + '/' + r.total);
+  }
+}
 
 export async function launch(): Promise<void> {
   if (session.launching) {
@@ -189,12 +205,7 @@ export async function launch(): Promise<void> {
     })();
     session.knote = Object.assign({}, session.knote);
     void backfillSelTimes(selBackfillDeps());
-    setOnIndexChange(() => {
-      if (session.allCourses.length) {
-        const r = tbAttach(session.allCourses);
-        console.log(TAG, '[TB] 社区评价匹配', r.matched + '/' + r.total);
-      }
-    });
+    onIndexChange(onTbIndexReady);
     ensureIndex()
       .then(ok => {
         if (!ok) return;
