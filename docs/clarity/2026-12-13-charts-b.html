@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图表方案 B · 学分阶梯 + 三条迷你趋势</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --amber:#ff9f1a; --red:#ee4d4d;
+    --paper:#eef1f6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;color:var(--ink);background:var(--paper);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;background:
+    radial-gradient(620px 430px at 8% 2%, rgba(47,107,255,.14), transparent 62%),
+    radial-gradient(540px 400px at 94% 22%, rgba(139,92,246,.11), transparent 60%),
+    radial-gradient(680px 460px at 46% 108%, rgba(7,193,96,.06), transparent 64%);}
+  .page{position:relative;max-width:700px;margin:0 auto;padding:20px 14px 44px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#0f172a,#64748b);box-shadow:0 0 0 2px rgba(15,23,42,.12)}
+  h1{font-size:19px;line-height:1.35;margin:10px 0 6px;font-weight:800}
+  .tagB{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#0f172a,#475569);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 16px;font-size:12.5px;line-height:1.7;color:var(--soft)}
+  .lede b{color:var(--ink)}
+  .sechead{display:flex;align-items:baseline;gap:8px;margin:18px 0 8px}
+  .sechead h2{font-size:13px;font-weight:800;margin:0}
+  .sechead span{font-size:11px;color:var(--faint)}
+
+  .modal{background:#fff;border:1px solid rgba(28,39,64,.08);border-radius:18px;overflow:hidden;box-shadow:0 18px 48px rgba(16,20,32,.14)}
+  .mhead{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--line)}
+  .mtitle{font-size:14px;font-weight:700}
+  .mclose{background:none;border:none;color:var(--soft);font-size:14px;padding:2px 4px}
+  .mbody{padding:14px 18px 16px}
+
+  .modes{display:flex;gap:6px;margin-bottom:7px}
+  .mode{border:1px solid var(--line);background:#f6f8fb;border-radius:999px;padding:2px 11px;font-size:10.5px;color:var(--soft);font-family:inherit}
+  .mode.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .note{font-size:10px;color:var(--faint);margin-bottom:8px;line-height:1.45}
+  .srow{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(28,39,64,.045);font-size:11.5px}
+  .srow .n{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .srow .c{color:var(--soft);font-size:10.5px}
+  .srow .t{font-size:10px;color:var(--soft);background:#f0f3f7;border-radius:6px;padding:1px 6px}
+  .srow .p{width:52px;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:10.5px;text-align:center;color:var(--ink);background:#fff}
+
+  .stats{display:flex;gap:8px;margin:10px 0 12px}
+  .stat{flex:1;text-align:center;background:#f6f8fb;border:1px solid rgba(28,39,64,.06);border-radius:10px;padding:7px 4px}
+  .stat b{display:block;font-size:15px;color:var(--accent);font-weight:800;font-variant-numeric:tabular-nums}
+  .stat i{font-style:normal;font-size:9.5px;color:var(--faint)}
+
+  .ladder{border-top:1px solid rgba(28,39,64,.06);padding-top:10px}
+  .lh{display:flex;align-items:baseline;font-size:11.5px;font-weight:700;margin-bottom:6px}
+  .lh span{margin-left:auto;font-size:10px;font-weight:400;color:var(--faint)}
+  .lrow{display:flex;align-items:center;gap:8px;height:19px;font-size:10.5px;color:var(--soft)}
+  .lrow .k{width:52px;flex:none;text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
+  .lrow .track{flex:1;height:10px;border-radius:5px;background:#eef1f6;overflow:hidden;position:relative}
+  .lrow .fill{position:absolute;inset:0 auto 0 0;border-radius:5px;background:#c7d2e5}
+  .lrow.hi .k{color:var(--ink);font-weight:700}
+  .lrow.hi .fill{background:linear-gradient(90deg,#9db9ff,#2f6bff)}
+  .lrow .p{width:44px;flex:none;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink)}
+  .lrow.hi .p{color:#1d4ed8}
+  .lsum{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 9px;border-radius:9px;background:rgba(47,107,255,.07);border:1px solid rgba(47,107,255,.18)}
+  .lsum .k{font-size:11px;font-weight:700;color:#1d4ed8}
+  .lsum .v{margin-left:auto;font-size:14px;font-weight:800;color:#1d4ed8;font-variant-numeric:tabular-nums}
+  .tfoot{font-size:10px;color:var(--faint);margin-top:8px;line-height:1.5}
+
+  .row2{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .lbl{width:30px;flex:none;font-size:10px;color:var(--faint);text-align:right}
+  .tabs{display:flex;gap:5px;flex-wrap:wrap}
+  .tab{border:1px solid var(--line);background:#f6f8fb;border-radius:999px;padding:2px 10px;font-size:10.5px;color:var(--soft);font-family:inherit}
+  .tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+  .sparkrow{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(28,39,64,.05)}
+  .sparkrow:last-of-type{border-bottom:none}
+  .spk-h{width:74px;flex:none}
+  .spk-h b{display:block;font-size:11px;font-weight:700}
+  .spk-h span{font-size:9.5px;color:var(--faint)}
+  .spk{flex:1;min-width:0;height:34px}
+  .spk svg{display:block;width:100%;height:34px}
+  .spk-v{width:72px;flex:none;text-align:right}
+  .spk-v b{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+  .spk-v span{display:block;font-size:9px;font-weight:700;color:var(--green)}
+  .spkaxis{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);padding:2px 0 0 84px;font-variant-numeric:tabular-nums}
+
+  .footnote{margin-top:18px;background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.7;color:var(--soft)}
+  .footnote b{color:var(--ink)}
+  .footnote li{margin:2px 0}
+  @media(max-width:420px){
+    .page{padding:16px 10px 36px}
+    .mbody{padding:12px 12px 14px}
+    .spk-h{width:62px}
+    .spk-v{width:58px}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 弹窗图形</div>
+  <h1><span class="tagB">方案 B</span>把分布读成阶梯；趋势拆成三条迷你线</h1>
+  <p class="lede">
+    不用坐标轴：学分分布改成<b>横向阶梯</b>，每行就是「多少学分 · 多大可能」，达标段直接高亮；
+    趋势改成<b>三条固定顺序的迷你线</b>，不点标签也能一眼比出档位差距。信息密度更低、窄屏更稳。
+  </p>
+
+  <div class="sechead"><h2>① 学分中签模拟</h2><span>阶梯 + ≥ 汇总</span></div>
+
+  <div class="modal">
+    <div class="mhead"><div class="mtitle">当前已选 · 学分中签模拟</div><button class="mclose">✕</button></div>
+    <div class="mbody">
+      <div class="modes"><span class="mode on">实时取值</span><span class="mode">手动覆盖</span></div>
+      <div class="note">每门课中签概率（实时取值随所选身份/志愿；切「手动覆盖」可修改，留空 = 暂不计入）</div>
+      <div class="srow"><span class="n">高等数学(2)</span><span class="c">4学分</span><span class="t">必修 · 1志愿</span><span class="p">100</span></div>
+      <div class="srow"><span class="n">大学物理B(1)</span><span class="c">3学分</span><span class="t">必修 · 2志愿</span><span class="p">75</span></div>
+      <div class="srow"><span class="n">法语（第二外国语）</span><span class="c">3学分</span><span class="t">任选 · 优先</span><span class="p">100</span></div>
+
+      <div class="stats">
+        <div class="stat"><b>18.83</b><i>期望学分</i></div>
+        <div class="stat"><b>19</b><i>最可能学分</i></div>
+        <div class="stat"><b>82%</b><i>≥ 18 学分</i></div>
+        <div class="stat"><b>7 门</b><i>参与统计</i></div>
+      </div>
+
+      <div class="ladder">
+        <div class="lh">总学分分布<span>蓝 = 达成目标（≥18）</span></div>
+        <div class="lrow"><span class="k">15 学分</span><span class="track"><i class="fill" style="width:6.9%"></i></span><span class="p">2%</span></div>
+        <div class="lrow"><span class="k">16 学分</span><span class="track"><i class="fill" style="width:17.2%"></i></span><span class="p">5%</span></div>
+        <div class="lrow"><span class="k">17 学分</span><span class="track"><i class="fill" style="width:37.9%"></i></span><span class="p">11%</span></div>
+        <div class="lrow hi"><span class="k">18 学分</span><span class="track"><i class="fill" style="width:72.4%"></i></span><span class="p">21%</span></div>
+        <div class="lrow hi"><span class="k">19 学分</span><span class="track"><i class="fill" style="width:100%"></i></span><span class="p">29%</span></div>
+        <div class="lrow hi"><span class="k">20 学分</span><span class="track"><i class="fill" style="width:65.5%"></i></span><span class="p">19%</span></div>
+        <div class="lrow hi"><span class="k">21 学分</span><span class="track"><i class="fill" style="width:31%"></i></span><span class="p">9%</span></div>
+        <div class="lrow hi"><span class="k">22 学分</span><span class="track"><i class="fill" style="width:13.8%"></i></span><span class="p">4%</span></div>
+        <div class="lsum"><span class="k">≥ 18 学分（达成目标）</span><span class="v">82%</span></div>
+      </div>
+      <div class="tfoot">假设各课中签相互独立（志愿级联已计入单课概率）</div>
+    </div>
+  </div>
+
+  <div class="sechead"><h2>② 各志愿概率趋势</h2><span>三条迷你线并排</span></div>
+
+  <div class="modal">
+    <div class="mhead"><div class="mtitle">数据结构 · 概率趋势</div><button class="mclose">✕</button></div>
+    <div class="mbody">
+      <div class="row2">
+        <span class="lbl">类型</span>
+        <div class="tabs"><span class="tab">必修</span><span class="tab">限选</span><span class="tab on">任选</span><span class="tab">优先</span></div>
+      </div>
+
+      <div class="sparkrow">
+        <div class="spk-h"><b>1志愿</b><span>当前最高</span></div>
+        <div class="spk"><svg viewBox="0 0 520 170" preserveAspectRatio="none">
+          <polyline points="8.0,51.1 53.8,48.0 99.6,52.7 145.5,45.0 191.3,38.8 237.1,40.3 282.9,34.2 328.7,32.6 374.5,35.7 420.4,31.1 466.2,29.6 512.0,29.6" fill="none" stroke="#2f6bff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+        <div class="spk-v"><b style="color:#1d4ed8">86%</b><span>▲ +1%</span></div>
+      </div>
+      <div class="sparkrow">
+        <div class="spk-h"><b>2志愿</b><span>次之</span></div>
+        <div class="spk"><svg viewBox="0 0 520 170" preserveAspectRatio="none">
+          <polyline points="8.0,92.7 53.8,89.6 99.6,94.2 145.5,86.5 191.3,83.5 237.1,85.0 282.9,80.4 328.7,81.9 374.5,78.8 420.4,77.3 466.2,78.8 512.0,75.8" fill="none" stroke="#07c160" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+        <div class="spk-v"><b style="color:#07994f">56%</b><span>▲ +2%</span></div>
+      </div>
+      <div class="sparkrow">
+        <div class="spk-h"><b>3志愿</b><span>保底</span></div>
+        <div class="spk"><svg viewBox="0 0 520 170" preserveAspectRatio="none">
+          <polyline points="8.0,134.3 53.8,132.7 99.6,135.8 145.5,131.2 191.3,128.1 237.1,129.7 282.9,126.6 328.7,125.0 374.5,126.6 420.4,123.5 466.2,122.0 512.0,120.4" fill="none" stroke="#ff9f1a" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+        <div class="spk-v"><b style="color:#b97500">27%</b><span>▲ +1%</span></div>
+      </div>
+      <div class="spkaxis"><span>12-10 08:00</span><span>12-11 08:00</span><span>12-12 08:00</span><span>12-13 20:00</span></div>
+
+      <div class="tfoot">三条线共用 0–100% 纵轴（不各自缩放，才比得出高低）· 按检查点窗口记录，保留最近 60 窗口</div>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <b>方案 B 的取舍</b>
+    <ul>
+      <li>分布图用横向阶梯替代柱图：没有轴，但每行「学分 → 条长 → 百分比」自解释；≥ 目标单独一行汇总。</li>
+      <li>趋势图固定三条迷你线，不切换档位；线高统一按 0–100% 映射，避免各自缩放造成误读。</li>
+      <li>代价：迷你线没有刻度网格，精确读数依赖右侧当前值；历史点之间的差异靠形状看。</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方案 · 优先单独一格 + 「我符合优先」开关</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --red:#ee4d4d; --amber:#ff9f1a; --violet:#6d28d9;
+    --glass:rgba(255,255,255,.55);
+    --edge:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06);
+    --shadow:0 8px 32px rgba(28,39,64,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;color:var(--ink);background:#eef1f6;letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;background:
+    radial-gradient(620px 430px at 8% 2%, rgba(47,107,255,.15), transparent 62%),
+    radial-gradient(540px 400px at 94% 24%, rgba(139,92,246,.12), transparent 60%),
+    radial-gradient(680px 460px at 46% 110%, rgba(7,193,96,.06), transparent 64%);}
+  .page{position:relative;max-width:640px;margin:0 auto;padding:20px 14px 40px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#2f6bff,#8b5cf6);box-shadow:0 0 0 2px rgba(47,107,255,.14)}
+  h1{font-size:19px;line-height:1.3;margin:10px 0 6px;font-weight:800}
+  .tagA{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#2f6bff,#6d5cf6);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 14px;font-size:12.5px;line-height:1.65;color:var(--soft)}
+  .lede b{color:var(--ink)}
+
+  .card{background:var(--glass);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);box-shadow:var(--edge),var(--shadow);border-radius:14px;padding:9px 11px;display:flex;flex-direction:column;gap:5px;position:relative}
+  .crow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+  .cname{font-size:13px;font-weight:700;white-space:nowrap}
+  .code{font-size:10.5px;color:var(--faint);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+  .headright{margin-left:auto;display:flex;align-items:center;gap:4px}
+  .badge{border:none;border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:700;font-family:inherit;white-space:nowrap}
+  .badge i{font-style:normal;font-weight:400;margin-left:3px;opacity:.8}
+  .badge.score{background:rgba(7,193,96,.14);color:#07994f}
+  .badge.tb{background:rgba(7,193,96,.14);color:#07994f}
+  .chev{font-size:10px;color:var(--faint)}
+  .tags{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .tag{font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(28,39,64,.05);color:var(--soft)}
+  .tag.sel{color:var(--green);background:rgba(7,193,96,.13)}
+  .tag.time{color:var(--soft);background:transparent;padding-left:0}
+  .cap{height:16px;border-radius:8px;background:rgba(255,159,26,.12);overflow:hidden;position:relative}
+  .cap i{position:absolute;inset:0;width:45%;background:rgba(255,159,26,.3)}
+  .cap span{position:relative;font-size:9.5px;font-weight:700;color:#b97500;padding-left:7px;line-height:16px}
+  .note{font-size:10px;line-height:1.5;color:#b97500;background:rgba(255,159,26,.07);border-radius:5px;padding:4px 8px}
+  .acts{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:1px}
+  .btn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:11px;font-weight:600;color:var(--ink);font-family:inherit}
+  .vol{width:20px;height:19px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.5);color:var(--soft);font-size:9px;display:flex;align-items:center;justify-content:center}
+  .sbt{background:rgba(255,255,255,.6);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:10.5px;font-weight:600;color:var(--ink)}
+  .drop{background:rgba(238,77,77,.1);border:none;border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:600;color:var(--red)}
+  .prob{background:rgba(255,159,26,.14);border:none;border-radius:8px;padding:4px 8px;font-size:10.5px;font-weight:800;color:#b97500;font-family:inherit}
+
+  .zy9{margin-top:2px;background:rgba(255,255,255,.42);border:1px solid var(--line);border-radius:10px;padding:7px 8px 8px}
+  .zy9-hd{display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap}
+  .zy9-type{font-size:10px;font-weight:800;color:var(--ink);background:rgba(28,39,64,.06);border-radius:5px;padding:1px 6px}
+  .zy9-mine{font-size:10.5px;font-weight:800;color:var(--accent)}
+  .zy9-mine b{font-size:11px}
+  .zy9-pct{font-size:12px;font-weight:800;color:#b97500;font-variant-numeric:tabular-nums}
+  .pri-switch{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;color:var(--violet);background:rgba(139,92,246,.08);border:1px solid rgba(139,92,246,.3);border-radius:999px;padding:2px 8px;cursor:pointer;white-space:nowrap}
+  .pri-switch .bx{width:11px;height:11px;border-radius:3px;border:1.5px solid rgba(139,92,246,.55);background:#fff;display:inline-block;position:relative}
+  .pri-switch.on{background:rgba(139,92,246,.92);color:#fff;border-color:transparent}
+  .pri-switch.on .bx{background:#fff;border-color:#fff}
+  .pri-switch.on .bx::after{content:"✓";position:absolute;inset:-3px 0 0 1px;color:var(--violet);font-size:9px;font-weight:900}
+  .zy9-cap{font-size:8.5px;color:var(--faint);letter-spacing:.02em}
+
+  .zy9-row{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+  .cell{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 0 2px;border-radius:7px;background:rgba(28,39,64,.03);cursor:pointer;min-width:0;position:relative}
+  .cell .p{font-size:10px;font-weight:800;border-radius:5px;padding:1px 5px;color:#fff;white-space:nowrap;line-height:1.25;font-variant-numeric:tabular-nums}
+  .cell .r{font-size:8.5px;color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .cell.on{background:rgba(47,107,255,.07);box-shadow:0 0 0 2px rgba(47,107,255,.55)}
+  .cell.on .r{color:var(--accent);font-weight:700}
+  .cell.pri{background:rgba(139,92,246,.06)}
+  .cell.pri::after{content:"优先";position:absolute;top:-5px;right:-2px;font-size:7px;font-weight:800;color:#fff;background:var(--violet);border-radius:3px;padding:0 3px;line-height:10px}
+  .cell.pri.mine{box-shadow:0 0 0 2px rgba(139,92,246,.6);background:rgba(139,92,246,.1)}
+  .zy9-foot{margin-top:6px;font-size:8.5px;color:var(--faint);line-height:1.5;display:flex;gap:10px;flex-wrap:wrap}
+  .zy9-foot b{color:var(--ink-soft)}
+  @media (max-width:420px){ .zy9-row{gap:3px} .cell .p{font-size:9px;padding:1px 3px} .cell .r{font-size:8px} .zy9-cap{display:none} }
+
+  .footnote{margin-top:14px;background:rgba(255,255,255,.42);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.65;color:var(--soft)}
+  .footnote b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 工作台 · 课程卡（展开态）</div>
+  <h1><span class="tagA">方案</span>优先单独一格 + 「我符合优先」开关</h1>
+  <p class="lede">优先人数系统已有（<b>(N) 前缀</b>），差的是「我是否优先」。做法：优先档单独一格（插在任选 1–3 之前），卡片标题行加一个<b>按课程记忆</b>的本地开关；勾上 = 按优先通道算我的概率，不勾 = 按普通志愿（优先人数已从席位里扣掉）。</p>
+
+  <div class="card">
+    <div class="crow">
+      <span class="cname">法语（第二外国语）(1)</span>
+      <span class="code">14205134</span>
+      <span class="headright">
+        <span class="badge score">校评 6.9<i>70人</i></span>
+        <span class="badge tb">★5.0<i>1评</i></span>
+        <span class="chev">▾</span>
+      </span>
+    </div>
+    <div class="tags">
+      <span class="tag">任选</span>
+      <span class="tag sel">已选</span>
+      <span class="tag time">周三·4大节 / 周一·2大节</span>
+    </div>
+    <div class="cap"><i></i><span>19/28 · 已选0</span></div>
+    <div class="note">优先:外文系、日新55、日新56、日新45、日新46、日新65、日新65-世文、日新66学生选课; 母语非法语且零基础学习者</div>
+
+    <div class="zy9">
+      <div class="zy9-hd">
+        <span class="zy9-type">任选</span>
+        <span class="zy9-mine">我的 <b>1 志愿</b></span>
+        <span class="zy9-pct" style="color:#6d28d9">100%</span>
+        <span class="pri-switch on"><span class="bx"></span>我符合优先</span>
+      </div>
+      <div class="zy9-row">
+        <div class="cell"><span class="p" style="background:#07c160">100%</span><span class="r">0/28</span></div>
+        <div class="cell"><span class="p" style="background:#07c160">100%</span><span class="r">0/28</span></div>
+        <div class="cell"><span class="p" style="background:#07c160">100%</span><span class="r">0/28</span></div>
+        <div class="cell"><span class="p" style="background:#07c160">100%</span><span class="r">0/28</span></div>
+        <div class="cell"><span class="p" style="background:#07c160">100%</span><span class="r">0/28</span></div>
+        <div class="cell"><span class="p" style="background:#07c160">100%</span><span class="r">0/28</span></div>
+        <div class="cell pri mine"><span class="p" style="background:#8b5cf6">100%</span><span class="r">19/28</span></div>
+        <div class="cell on"><span class="p" style="background:#07c160">75%</span><span class="r">12/9</span></div>
+        <div class="cell"><span class="p" style="background:#ee4d4d">0%</span><span class="r">10/0</span></div>
+        <div class="cell"><span class="p" style="background:#ee4d4d">0%</span><span class="r">8/0</span></div>
+      </div>
+      <div class="zy9-foot"><span><b>优先</b> 19 人 · 28 席 → 100%</span><span><b>1志愿</b> 12 人争 9 席（优先先占 19）</span><span>上=中签率 · 下=报名/可争位</span></div>
+    </div>
+
+    <div class="acts">
+      <span class="btn">简介</span>
+      <span style="font-size:11px;color:var(--soft)">第1志愿 · 任选</span>
+      <span class="prob">100% ▾</span>
+      <span class="vol">▲</span><span class="vol">▼</span>
+      <span class="sbt">加入草稿</span>
+      <span class="drop">退选</span>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <b>开关语义</b>：勾上（紫）→ 标题与操作行概率切到优先档（图示 100%）；不勾 → 回到普通 1 志愿（图示 75%）；优先格始终展示系统给的优先人数，不因开关隐藏。<br>
+    <b>自动识别</b>：不可行（优先资格按院系/书院/年级写在各课说明里，扩展不知道你的归属），所以按课记忆手动设，默认不勾；换课要各设一次。<br>
+    <b>数字为示例</b>：19 优先 / 12 普通 / 池 28，用于演示「优先先占位、普通只争剩余」。
+  </div>
+</div>
+</body>
+</html>

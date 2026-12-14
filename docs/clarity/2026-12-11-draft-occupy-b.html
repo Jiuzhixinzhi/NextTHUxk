@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方案 B · 整份草稿一键「全部设为占用」</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --red:#ee4d4d; --amber:#ff9f1a; --violet:#6d28d9;
+    --glass:rgba(255,255,255,.55);
+    --edge:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06);
+    --shadow:0 8px 32px rgba(28,39,64,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;
+    color:var(--ink); background:#eef1f6; letter-spacing:.01em;
+  }
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none;
+    background:
+      radial-gradient(600px 420px at 10% 4%, rgba(47,107,255,.16), transparent 62%),
+      radial-gradient(520px 380px at 92% 20%, rgba(139,92,246,.14), transparent 60%),
+      radial-gradient(680px 460px at 44% 108%, rgba(7,193,96,.07), transparent 64%);
+  }
+  .page{position:relative;max-width:600px;margin:0 auto;padding:20px 14px 40px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#2f6bff,#8b5cf6);box-shadow:0 0 0 2px rgba(47,107,255,.14)}
+  h1{font-size:19px;line-height:1.3;margin:10px 0 6px;font-weight:800}
+  .lede{margin:0 0 14px;font-size:12.5px;line-height:1.65;color:var(--soft)}
+  .tagB{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#8b5cf6,#5b4bd6);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .violet{color:var(--violet);font-weight:700}
+
+  .panel{
+    background:var(--glass); backdrop-filter:saturate(180%) blur(24px); -webkit-backdrop-filter:saturate(180%) blur(24px);
+    box-shadow:var(--edge),var(--shadow); border-radius:14px; padding:12px 14px;
+  }
+  .phead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ptitle{font-size:13px;font-weight:700}
+  .pmeta{font-size:10.5px;color:var(--faint);font-weight:400}
+  .ptools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+  .btn{
+    background:rgba(255,255,255,.55); border:1px solid var(--line); border-radius:8px;
+    padding:4px 10px; font-size:11px; font-weight:600; font-family:inherit; color:var(--ink);
+    backdrop-filter:saturate(180%) blur(12px); white-space:nowrap;
+  }
+  .btn.primary{
+    color:#fff; border-color:transparent; background:linear-gradient(135deg,#8b5cf6,#6d4be0);
+    box-shadow:0 3px 12px rgba(109,40,217,.28);
+  }
+  .dhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .dname{font-size:12.5px;font-weight:700}
+  .dmeta{font-size:10.5px;color:var(--faint)}
+  .acts{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;align-items:center}
+  .rows{margin-top:6px}
+  .row{display:flex;align-items:center;gap:4px;padding:4px 0 4px 6px;font-size:11px;border-bottom:1px solid rgba(0,0,0,.03);border-left:3px solid rgba(139,92,246,.55);margin-bottom:1px;border-radius:0 3px 3px 0;background:rgba(139,92,246,.03)}
+  .cname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;cursor:pointer}
+  .chip{font-size:9px;font-weight:700;padding:0 4px;border-radius:4px;white-space:nowrap;flex:none}
+  .chip.sel{color:var(--green);background:rgba(7,193,96,.14)}
+  .cred{font-size:10px;color:var(--faint);flex:none}
+  .mini-select{
+    font-size:10px;padding:1px 3px;border-radius:5px;border:1px solid rgba(0,0,0,.1);
+    background:#fff;white-space:nowrap;flex:none;color:var(--ink)
+  }
+  .prob{font-size:10px;font-weight:700;white-space:nowrap;flex:none}
+  .prob.ok{color:#07994f}
+  .prob.mid{color:#b97500}
+  .occur{font-size:9px;font-weight:700;color:var(--violet);background:rgba(139,92,246,.12);border-radius:999px;padding:1px 6px;flex:none;white-space:nowrap}
+  .rm{width:16px;height:16px;border-radius:8px;border:none;background:rgba(238,77,77,.1);color:var(--red);font-size:9px;display:flex;align-items:center;justify-content:center;padding:0;flex:none}
+  .okline{font-size:11px;color:var(--green);margin-top:8px}
+
+  .toastwrap{display:flex;align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+  .toastlabel{font-size:10.5px;color:var(--faint)}
+  .toast{
+    font-size:11.5px;font-weight:600;color:#fff;background:rgba(29,31,36,.86);
+    backdrop-filter:blur(20px); padding:7px 14px;border-radius:999px;
+    box-shadow:0 8px 32px rgba(28,39,64,.18)
+  }
+  .toast b{color:#c9b6ff;font-weight:700}
+
+  .note{
+    margin-top:14px;background:rgba(255,255,255,.42);border:1px solid var(--line);border-radius:12px;
+    padding:10px 12px;font-size:11.5px;line-height:1.65;color:var(--soft)
+  }
+  .note b{color:var(--ink)}
+  .note .vchip{display:inline-block;font-size:10px;font-weight:700;color:var(--violet);background:rgba(139,92,246,.1);border:1px solid rgba(139,92,246,.25);border-radius:6px;padding:0 5px;margin:0 2px}
+  @media (max-width:390px){
+    .pmeta{flex-basis:100%}
+    .ptools{margin-left:0}
+    .prob{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 工作台 · 草稿面板</div>
+  <h1><span class="tagB">方案 B</span>整份草稿一键占用</h1>
+  <p class="lede">草稿动作区新增一个「全部设为占用」按钮：一次把这份草稿里所有课的时间登记为<span class="violet">自定义占用</span>，已占用的段自动跳过。</p>
+
+  <div class="toastwrap">
+    <span class="toastlabel">点「全部设为占用」后：</span>
+    <span class="toast">已把 <b>3 门课</b>设为占用 · 新增 3 段（1 段已存在，跳过）</span>
+  </div>
+
+  <div class="panel">
+    <div class="phead">
+      <span class="ptitle">草稿</span>
+      <span class="pmeta">1/5 份 · 活跃：「方案 A」</span>
+      <span class="ptools">
+        <span class="btn">新建草稿</span><span class="btn">已选/候补载入</span><span class="btn">导出</span><span class="btn">导入</span>
+      </span>
+    </div>
+
+    <div class="dhead">
+      <span class="dname">方案 A</span>
+      <span class="dmeta">3门 · 9学分 · 可直接编辑（改动自动保存）</span>
+    </div>
+    <div class="acts">
+      <span class="btn">提交选课</span><span class="btn">学分模拟</span><span class="btn">预览</span>
+      <span class="btn primary">全部设为占用</span>
+      <span class="btn">重命名</span><span class="btn">删除</span><span class="btn">回看当前已选</span>
+    </div>
+
+    <div class="rows">
+      <div class="row">
+        <span class="cname" title="数据结构">数据结构</span>
+        <span class="chip sel">已选</span>
+        <span class="cred">3学分</span>
+        <span class="mini-select">限选 ▾</span>
+        <span class="mini-select">1志愿 ▾</span>
+        <span class="prob ok">62%</span>
+        <span class="occur">占用中</span>
+        <button class="rm" type="button">✕</button>
+      </div>
+      <div class="row">
+        <span class="cname" title="大学物理(2)">大学物理(2)</span>
+        <span class="cred">2学分</span>
+        <span class="mini-select">必修 ▾</span>
+        <span class="mini-select">2志愿 ▾</span>
+        <span class="prob mid">41%</span>
+        <span class="occur">占用中</span>
+        <button class="rm" type="button">✕</button>
+      </div>
+      <div class="row">
+        <span class="cname" title="马克思主义基本原理">马克思主义基本原理</span>
+        <span class="cred">3学分</span>
+        <span class="mini-select">必修 ▾</span>
+        <span class="mini-select">1志愿 ▾</span>
+        <span class="prob ok">78%</span>
+        <span class="occur">占用中</span>
+        <button class="rm" type="button">✕</button>
+      </div>
+    </div>
+
+    <div class="okline">✓ 无时间冲突</div>
+  </div>
+
+  <div class="note">
+    <b>点下去发生什么</b>：整份草稿逐门展开时间串，生成 <span class="vchip">自定义占用</span>，课表出现对应紫色块；同名同段只登记一次。<br>
+    <b>代价</b>：不能只占其中几门；要撤销得去课表点紫色块逐条删（行内「占用中」只是状态标记，不可点）。
+  </div>
+</div>
+</body>
+</html>

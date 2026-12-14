@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方案 A · 校评 hover：逐档条形</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --red:#ee4d4d; --amber:#ff9f1a;
+    --glass:rgba(255,255,255,.55); --glass-strong:rgba(255,255,255,.78);
+    --edge:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06);
+    --shadow:0 8px 32px rgba(28,39,64,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;
+    color:var(--ink); background:#eef1f6; letter-spacing:.01em;
+  }
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none;
+    background:
+      radial-gradient(600px 420px at 8% 2%, rgba(47,107,255,.15), transparent 62%),
+      radial-gradient(540px 400px at 94% 26%, rgba(139,92,246,.13), transparent 60%),
+      radial-gradient(680px 460px at 46% 110%, rgba(7,193,96,.06), transparent 64%);
+  }
+  .page{position:relative;max-width:600px;margin:0 auto;padding:20px 14px 40px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#2f6bff,#8b5cf6);box-shadow:0 0 0 2px rgba(47,107,255,.14)}
+  h1{font-size:19px;line-height:1.3;margin:10px 0 6px;font-weight:800}
+  .tagA{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#2f6bff,#6d5cf6);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 14px;font-size:12.5px;line-height:1.65;color:var(--soft)}
+  .red{color:var(--red);font-weight:700}
+
+  /* 课程卡（复刻 .nx-card） */
+  .card{
+    background:var(--glass); backdrop-filter:saturate(180%) blur(24px); -webkit-backdrop-filter:saturate(180%) blur(24px);
+    box-shadow:var(--edge),var(--shadow); border-radius:14px; padding:9px 11px;
+    display:flex;flex-direction:column;gap:5px;position:relative;
+  }
+  .crow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+  .cname{font-size:13px;font-weight:700;white-space:nowrap}
+  .code{font-size:10.5px;color:var(--faint);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+  .headright{margin-left:auto;display:flex;align-items:center;gap:4px}
+  .badge{
+    border:none;border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:700;
+    font-family:inherit;white-space:nowrap;cursor:default
+  }
+  .badge i{font-style:normal;font-weight:400;margin-left:3px;opacity:.8}
+  .badge.score{background:rgba(47,107,255,.12);color:var(--accent);position:relative}
+  .badge.score.hover{box-shadow:0 0 0 3px rgba(47,107,255,.16)}
+  .badge.tb{background:rgba(7,193,96,.14);color:#07994f}
+  .chev{font-size:10px;color:var(--faint)}
+  .tags{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .tag{font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(28,39,64,.05);color:var(--soft)}
+  .tag.sel{color:var(--green);background:rgba(7,193,96,.13)}
+  .tag.time{color:var(--soft);background:transparent;padding-left:0}
+  .cap{height:16px;border-radius:8px;background:rgba(7,193,96,.1);overflow:hidden;position:relative}
+  .cap i{position:absolute;inset:0;width:52%;background:rgba(7,193,96,.28)}
+  .cap span{position:relative;font-size:9.5px;font-weight:600;color:#07994f;padding-left:7px;line-height:16px}
+  .acts{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:1px}
+  .btn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:11px;font-weight:600;color:var(--ink);font-family:inherit}
+  .vol{width:20px;height:19px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.5);color:var(--soft);font-size:9px;display:flex;align-items:center;justify-content:center}
+  .sbt{background:rgba(255,255,255,.6);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:10.5px;font-weight:600;color:var(--ink)}
+  .drop{background:rgba(238,77,77,.1);border:none;border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:600;color:var(--red)}
+
+  /* 悬浮层（新增） */
+  .pop{
+    position:absolute; z-index:9; top:30px; right:18px; width:238px;
+    background:var(--glass-strong); backdrop-filter:saturate(200%) blur(28px); -webkit-backdrop-filter:saturate(200%) blur(28px);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(28,39,64,.07), 0 14px 40px rgba(28,39,64,.18);
+    border-radius:12px; padding:10px 11px 9px;
+  }
+  .pop::before{
+    content:""; position:absolute; top:-5px; right:34px; width:10px; height:10px;
+    background:var(--glass-strong); transform:rotate(45deg);
+    box-shadow:inset 1px 1px 0 rgba(255,255,255,.9);
+  }
+  .pophead{display:flex;align-items:baseline;gap:6px}
+  .poptitle{font-size:11.5px;font-weight:800}
+  .popmode{font-size:9px;font-weight:700;color:var(--accent);background:rgba(47,107,255,.1);border-radius:4px;padding:0 4px}
+  .popsub{font-size:9.5px;color:var(--faint);margin-top:2px}
+  .dist{margin-top:7px;display:flex;flex-direction:column;gap:3px}
+  .drow{display:flex;align-items:center;gap:5px;height:12px}
+  .dlab{width:16px;text-align:right;font-size:9.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .dbar{flex:1;height:8px;border-radius:4px;background:rgba(28,39,64,.05);overflow:hidden}
+  .dbar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#2f6bff,#7aa2ff)}
+  .dbar.low i{background:linear-gradient(90deg,#ee4d4d,#ff8a8a)}
+  .dcount{width:42px;font-size:9.5px;color:var(--soft);text-align:right;font-variant-numeric:tabular-nums}
+  .dcount b{font-weight:800}
+  .drow.low .dlab,.drow.low .dcount{color:var(--red)}
+  .popfoot{border-top:1px solid rgba(28,39,64,.07);margin-top:7px;padding-top:6px;display:flex;align-items:baseline;gap:5px}
+  .lowtotal{font-size:13px;font-weight:800;color:var(--red);font-variant-numeric:tabular-nums}
+  .lowlabel{font-size:9.5px;color:var(--soft)}
+  .popsrc{margin-left:auto;font-size:8.5px;color:var(--faint)}
+
+  .hint{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:10.5px;color:var(--faint)}
+  .hint .pill{font-size:9px;font-weight:700;color:var(--accent);background:rgba(47,107,255,.1);border-radius:999px;padding:2px 7px}
+  .note{margin-top:14px;background:rgba(255,255,255,.42);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.65;color:var(--soft)}
+  .note b{color:var(--ink)}
+  @media (max-width:380px){ .pop{right:6px;width:228px} }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 工作台 · 课程卡</div>
+  <h1><span class="tagA">方案 A</span>悬停校评：逐档条形</h1>
+  <p class="lede">鼠标停「校评」徽章上，浮出该课教师的 7 分制分档人数；低分（1–3 分）整行标红，底部直接给低分总人数。</p>
+
+  <div class="hint"><span class="pill">已悬停</span>徽章亮起外圈 → 浮层出现在其正下方</div>
+
+  <div class="card">
+    <div class="crow">
+      <span class="cname">数据结构</span>
+      <span class="code">30240043</span>
+      <span class="headright">
+        <span class="badge score hover">校评 5.4<i>128人</i></span>
+        <span class="badge tb">★4.5<i>12评</i></span>
+        <span class="chev">▾</span>
+      </span>
+    </div>
+    <div class="tags">
+      <span class="tag">限选</span>
+      <span class="tag sel">已选</span>
+      <span class="tag time">周二 2大节(全周)</span>
+    </div>
+    <div class="cap"><i></i><span>已选 62 · 余 58</span></div>
+    <div class="acts">
+      <span class="btn">简介</span>
+      <span style="font-size:11px;color:var(--soft)">第1志愿 · 限选</span>
+      <span class="vol">▲</span><span class="vol">▼</span>
+      <span class="sbt">加入草稿</span>
+      <span class="drop">退选</span>
+    </div>
+
+    <div class="pop" role="dialog" aria-label="校评分布">
+      <div class="pophead">
+        <span class="poptitle">校评分布</span>
+        <span class="popmode">7 分制</span>
+      </div>
+      <div class="popsub">数据结构 · 张三 · 128 人参评</div>
+      <div class="dist">
+        <div class="drow"><span class="dlab">7</span><span class="dbar"><i style="width:100%"></i></span><span class="dcount"><b>46</b> 人</span></div>
+        <div class="drow"><span class="dlab">6</span><span class="dbar"><i style="width:65%"></i></span><span class="dcount"><b>30</b> 人</span></div>
+        <div class="drow"><span class="dlab">5</span><span class="dbar"><i style="width:39%"></i></span><span class="dcount"><b>18</b> 人</span></div>
+        <div class="drow"><span class="dlab">4</span><span class="dbar"><i style="width:20%"></i></span><span class="dcount"><b>9</b> 人</span></div>
+        <div class="drow low"><span class="dlab">3</span><span class="dbar low"><i style="width:28%"></i></span><span class="dcount"><b>13</b> 人</span></div>
+        <div class="drow low"><span class="dlab">2</span><span class="dbar low"><i style="width:17%"></i></span><span class="dcount"><b>8</b> 人</span></div>
+        <div class="drow low"><span class="dlab">1</span><span class="dbar low"><i style="width:9%"></i></span><span class="dcount"><b>4</b> 人</span></div>
+      </div>
+      <div class="popfoot">
+        <span class="lowtotal">25</span>
+        <span class="lowlabel">人打了低分（≤3 分 · 19.5%）</span>
+        <span class="popsrc">教务评教</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>数据是真的</b>：教务评教原始行带 fs1–fs7 分档人数，现在只缓存了均分/人数；扩缓存后 hover 纯本地读，不发请求。<br>
+    <b>hover 范围</b>：只挂「校评」徽章；社区点评徽章（★4.5 12评）点击进点评弹窗，不变。
+  </div>
+</div>
+</body>
+</html>

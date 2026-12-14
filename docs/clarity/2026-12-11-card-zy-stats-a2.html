@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>修订 A2 · 9×1 双行志愿格</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --red:#ee4d4d; --amber:#ff9f1a;
+    --glass:rgba(255,255,255,.55);
+    --edge:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06);
+    --shadow:0 8px 32px rgba(28,39,64,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;
+    color:var(--ink); background:#eef1f6; letter-spacing:.01em;
+  }
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none;
+    background:
+      radial-gradient(620px 430px at 8% 2%, rgba(47,107,255,.15), transparent 62%),
+      radial-gradient(540px 400px at 94% 24%, rgba(139,92,246,.12), transparent 60%),
+      radial-gradient(680px 460px at 46% 110%, rgba(7,193,96,.06), transparent 64%);
+  }
+  .page{position:relative;max-width:620px;margin:0 auto;padding:20px 14px 40px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#2f6bff,#8b5cf6);box-shadow:0 0 0 2px rgba(47,107,255,.14)}
+  h1{font-size:19px;line-height:1.3;margin:10px 0 6px;font-weight:800}
+  .tagA{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#2f6bff,#6d5cf6);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 14px;font-size:12.5px;line-height:1.65;color:var(--soft)}
+  .lede b{color:var(--ink)}
+
+  .card{
+    background:var(--glass); backdrop-filter:saturate(180%) blur(24px); -webkit-backdrop-filter:saturate(180%) blur(24px);
+    box-shadow:var(--edge),var(--shadow); border-radius:14px; padding:9px 11px;
+    display:flex;flex-direction:column;gap:5px;position:relative;
+  }
+  .crow{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+  .cname{font-size:13px;font-weight:700;white-space:nowrap}
+  .code{font-size:10.5px;color:var(--faint);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap}
+  .headright{margin-left:auto;display:flex;align-items:center;gap:4px}
+  .badge{border:none;border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:700;font-family:inherit;white-space:nowrap}
+  .badge i{font-style:normal;font-weight:400;margin-left:3px;opacity:.8}
+  .badge.score{background:rgba(7,193,96,.14);color:#07994f}
+  .badge.tb{background:rgba(7,193,96,.14);color:#07994f}
+  .chev{font-size:10px;color:var(--faint)}
+  .tags{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .tag{font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(28,39,64,.05);color:var(--soft)}
+  .tag.sel{color:var(--green);background:rgba(7,193,96,.13)}
+  .tag.time{color:var(--soft);background:transparent;padding-left:0}
+  .cap{height:16px;border-radius:8px;background:rgba(255,159,26,.12);overflow:hidden;position:relative}
+  .cap i{position:absolute;inset:0;width:50%;background:rgba(255,159,26,.3)}
+  .cap span{position:relative;font-size:9.5px;font-weight:700;color:#b97500;padding-left:7px;line-height:16px}
+  .note{font-size:10px;line-height:1.5;color:#b97500;background:rgba(255,159,26,.07);border-radius:5px;padding:4px 8px}
+  .acts{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:1px}
+  .btn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:11px;font-weight:600;color:var(--ink);font-family:inherit}
+  .vol{width:20px;height:19px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.5);color:var(--soft);font-size:9px;display:flex;align-items:center;justify-content:center}
+  .sbt{background:rgba(255,255,255,.6);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:10.5px;font-weight:600;color:var(--ink)}
+  .drop{background:rgba(238,77,77,.1);border:none;border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:600;color:var(--red)}
+  .prob{background:rgba(255,159,26,.14);border:none;border-radius:8px;padding:4px 8px;font-size:10.5px;font-weight:800;color:#b97500;font-family:inherit}
+
+  /* 新增：9×1 双行志愿格 */
+  .zy9{margin-top:2px;background:rgba(255,255,255,.42);border:1px solid var(--line);border-radius:10px;padding:7px 8px 8px}
+  .zy9-hd{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+  .zy9-type{font-size:10px;font-weight:800;color:var(--ink);background:rgba(28,39,64,.06);border-radius:5px;padding:1px 6px}
+  .zy9-mine{font-size:10.5px;font-weight:800;color:var(--accent)}
+  .zy9-mine b{font-size:11px}
+  .zy9-pct{font-size:12px;font-weight:800;color:#b97500;font-variant-numeric:tabular-nums}
+  .zy9-cap{margin-left:auto;font-size:8.5px;color:var(--faint);letter-spacing:.02em}
+  .zy9-row{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
+  .zy9-cell{display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px 0 2px;border-radius:7px;background:rgba(28,39,64,.03);cursor:pointer;min-width:0}
+  .zy9-cell.on{background:rgba(47,107,255,.07);box-shadow:0 0 0 2px rgba(47,107,255,.55)}
+  .zy9-p{font-size:10px;font-weight:800;border-radius:5px;padding:1px 5px;color:#fff;white-space:nowrap;line-height:1.25;font-variant-numeric:tabular-nums}
+  .zy9-r{font-size:8.5px;color:var(--soft);white-space:nowrap;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .zy9-cell.on .zy9-r{color:var(--accent);font-weight:700}
+  .zy9-gap{grid-column:span 1;width:2px}
+  .zy9-foot{margin-top:5px;font-size:8.5px;color:var(--faint);line-height:1.5}
+
+  .footnote{margin-top:14px;background:rgba(255,255,255,.42);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.65;color:var(--soft)}
+  .footnote b{color:var(--ink)}
+  @media (max-width:380px){
+    .zy9-row{gap:3px}
+    .zy9-p{font-size:9px;padding:1px 3px}
+    .zy9-r{font-size:8px}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 工作台 · 课程卡（展开态）</div>
+  <h1><span class="tagA">修订 A2</span>9×1 双行志愿格</h1>
+  <p class="lede">保持原来的 9 格单行（3 类型 × 3 志愿），每格改成两行：<b>上方中签率、下方「报名/可争位」</b>（10/5、12/0），当前志愿描蓝。不再需要 hover，也不再另做 3×3 表。</p>
+
+  <div class="card">
+    <div class="crow">
+      <span class="cname">法语（第二外国语）(1)</span>
+      <span class="code">14205134</span>
+      <span class="headright">
+        <span class="badge score">校评 6.9<i>70人</i></span>
+        <span class="badge tb">★5.0<i>1评</i></span>
+        <span class="chev">▾</span>
+      </span>
+    </div>
+    <div class="tags">
+      <span class="tag">任选</span>
+      <span class="tag sel">已选</span>
+      <span class="tag time">周三·4大节 / 周一·2大节</span>
+    </div>
+    <div class="cap"><i></i><span>10/5 · 已选23</span></div>
+    <div class="note">优先:外文系、日新55、日新56、日新45、日新46、日新65、日新65-世文、日新66学生选课; 母语非法语且零基础学习者</div>
+
+    <div class="zy9">
+      <div class="zy9-hd">
+        <span class="zy9-type">任选</span>
+        <span class="zy9-mine">我的 <b>1 志愿</b></span>
+        <span class="zy9-pct">50%</span>
+        <span class="zy9-cap">上=中签率 · 下=报名/可争位</span>
+      </div>
+      <div class="zy9-row">
+        <div class="zy9-cell" title="必修 1志愿 · 100% · 报名0/余5">
+          <span class="zy9-p" style="background:#07c160">100%</span><span class="zy9-r">0/5</span>
+        </div>
+        <div class="zy9-cell" title="必修 2志愿 · 100% · 报名0/余5">
+          <span class="zy9-p" style="background:#07c160">100%</span><span class="zy9-r">0/5</span>
+        </div>
+        <div class="zy9-cell" title="必修 3志愿 · 100% · 报名0/余5">
+          <span class="zy9-p" style="background:#07c160">100%</span><span class="zy9-r">0/5</span>
+        </div>
+        <div class="zy9-cell" title="限选 1志愿 · 100% · 报名0/余5">
+          <span class="zy9-p" style="background:#07c160">100%</span><span class="zy9-r">0/5</span>
+        </div>
+        <div class="zy9-cell" title="限选 2志愿 · 100% · 报名0/余5">
+          <span class="zy9-p" style="background:#07c160">100%</span><span class="zy9-r">0/5</span>
+        </div>
+        <div class="zy9-cell" title="限选 3志愿 · 100% · 报名0/余5">
+          <span class="zy9-p" style="background:#07c160">100%</span><span class="zy9-r">0/5</span>
+        </div>
+        <div class="zy9-cell on" title="任选 1志愿 · 我的 · 50% · 报名10/余5">
+          <span class="zy9-p" style="background:#ff9f1a">50%</span><span class="zy9-r">10/5</span>
+        </div>
+        <div class="zy9-cell" title="任选 2志愿 · 0% · 报名12/余0">
+          <span class="zy9-p" style="background:#ee4d4d">0%</span><span class="zy9-r">12/0</span>
+        </div>
+        <div class="zy9-cell" title="任选 3志愿 · 0% · 报名5/余0">
+          <span class="zy9-p" style="background:#ee4d4d">0%</span><span class="zy9-r">5/0</span>
+        </div>
+      </div>
+      <div class="zy9-foot">当前格：任选 1 志愿（描蓝）。点任一格看该志愿的趋势；顺序为 必修1-3 / 限选1-3 / 任选1-3。</div>
+    </div>
+
+    <div class="acts">
+      <span class="btn">简介</span>
+      <span style="font-size:11px;color:var(--soft)">第1志愿 · 任选</span>
+      <span class="prob">50% ▾</span>
+      <span class="vol">▲</span><span class="vol">▼</span>
+      <span class="sbt">加入草稿</span>
+      <span class="drop">退选</span>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <b>取数会一并统一</b>：卡片概率改用池行实时数据，与课表块同源；你看到的「卡片 50% / 课表 100%」若仍在，则属于「已选=100%」的口径差异，会在实现后按同一口径核对。<br>
+    <b>数字仅示意布局</b>；9 格常显后，原来的「▾ 展开全部类型」不再需要。
+  </div>
+</div>
+</body>
+</html>

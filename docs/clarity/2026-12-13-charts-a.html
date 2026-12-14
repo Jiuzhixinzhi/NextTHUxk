@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图表方案 A · 有轴与网格的分布 + 多档位趋势</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --amber:#ff9f1a; --red:#ee4d4d; --violet:#6d28d9;
+    --paper:#eef1f6;
+    --edge:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06);
+    --shadow:0 8px 32px rgba(28,39,64,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;color:var(--ink);background:var(--paper);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;background:
+    radial-gradient(620px 430px at 8% 2%, rgba(47,107,255,.14), transparent 62%),
+    radial-gradient(540px 400px at 94% 22%, rgba(139,92,246,.11), transparent 60%),
+    radial-gradient(680px 460px at 46% 108%, rgba(7,193,96,.06), transparent 64%);}
+  .page{position:relative;max-width:700px;margin:0 auto;padding:20px 14px 44px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#2f6bff,#8b5cf6);box-shadow:0 0 0 2px rgba(47,107,255,.14)}
+  h1{font-size:19px;line-height:1.35;margin:10px 0 6px;font-weight:800}
+  .tagA{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#2f6bff,#6d5cf6);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 16px;font-size:12.5px;line-height:1.7;color:var(--soft)}
+  .lede b{color:var(--ink)}
+  .sechead{display:flex;align-items:baseline;gap:8px;margin:18px 0 8px}
+  .sechead h2{font-size:13px;font-weight:800;margin:0}
+  .sechead span{font-size:11px;color:var(--faint)}
+
+  .modal{background:#fff;border:1px solid rgba(28,39,64,.08);border-radius:18px;overflow:hidden;box-shadow:0 18px 48px rgba(16,20,32,.14)}
+  .mhead{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--line)}
+  .mtitle{font-size:14px;font-weight:700}
+  .mclose{background:none;border:none;color:var(--soft);font-size:14px;padding:2px 4px}
+  .mbody{padding:14px 18px 16px}
+
+  .modes{display:flex;gap:6px;margin-bottom:7px}
+  .mode{border:1px solid var(--line);background:#f6f8fb;border-radius:999px;padding:2px 11px;font-size:10.5px;color:var(--soft);font-family:inherit}
+  .mode.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .note{font-size:10px;color:var(--faint);margin-bottom:8px;line-height:1.45}
+  .srow{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(28,39,64,.045);font-size:11.5px}
+  .srow .n{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .srow .c{color:var(--soft);font-size:10.5px}
+  .srow .t{font-size:10px;color:var(--soft);background:#f0f3f7;border-radius:6px;padding:1px 6px}
+  .srow .p{width:52px;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:10.5px;text-align:center;color:var(--ink);background:#fff}
+  .stats{display:flex;gap:8px;margin:10px 0 12px}
+  .stat{flex:1;text-align:center;background:#f6f8fb;border:1px solid rgba(28,39,64,.06);border-radius:10px;padding:7px 4px}
+  .stat b{display:block;font-size:15px;color:var(--accent);font-weight:800;font-variant-numeric:tabular-nums}
+  .stat i{font-style:normal;font-size:9.5px;color:var(--faint)}
+
+  .chartcard{border-top:1px solid rgba(28,39,64,.06);padding-top:10px}
+  .ch{display:flex;align-items:baseline;gap:8px;font-size:11.5px;font-weight:700;margin-bottom:2px}
+  .ch span{font-size:10px;font-weight:400;color:var(--faint);margin-left:auto}
+  .plot{display:flex;height:150px;margin-top:6px}
+  .yl{width:32px;flex:none;position:relative;font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .yl span{position:absolute;right:6px;transform:translateY(-50%);white-space:nowrap}
+  .bars{position:relative;flex:1;min-width:0}
+  .grid i{position:absolute;left:0;right:0;height:1px;background:rgba(28,39,64,.07)}
+  .cols{position:absolute;inset:0;display:flex;align-items:flex-end;gap:10px;padding:0 2px}
+  .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative;min-width:0}
+  .col .v{font-size:8.5px;color:var(--soft);margin-bottom:2px;font-variant-numeric:tabular-nums}
+  .col .b{width:100%;max-width:42px;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#cdd9f8,#b9c9ef)}
+  .col.hi .b{background:linear-gradient(180deg,#7aa6ff,#2f6bff)}
+  .col.hi .v{color:#1d4ed8;font-weight:700}
+  .tgt{position:absolute;top:-2px;bottom:0;border-left:1px dashed rgba(47,107,255,.55);pointer-events:none}
+  .tgt b{position:absolute;top:-4px;left:4px;font-size:8.5px;font-weight:800;color:var(--accent);background:#fff;padding:0 3px;border-radius:3px;white-space:nowrap}
+  .xax{display:flex;margin-left:32px;padding:2px 2px 0;font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .xax span{flex:1;text-align:center}
+
+  /* 趋势 */
+  .row2{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .lbl{width:30px;flex:none;font-size:10px;color:var(--faint);text-align:right}
+  .tabs{display:flex;gap:5px;flex-wrap:wrap}
+  .tab{border:1px solid var(--line);background:#f6f8fb;border-radius:999px;padding:2px 10px;font-size:10.5px;color:var(--soft);font-family:inherit}
+  .tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .tmeta{display:flex;align-items:center;gap:8px;margin:6px 0 4px;font-size:11px}
+  .cur{font-weight:800;color:var(--green);font-variant-numeric:tabular-nums}
+  .delta{font-size:10px;font-weight:700;color:var(--green);background:rgba(7,193,96,.1);border-radius:999px;padding:1px 7px}
+  .last{margin-left:auto;font-size:9.5px;color:var(--faint)}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:10px;color:var(--soft);margin:4px 0 2px}
+  .lg{display:inline-flex;align-items:center;gap:4px}
+  .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .lg b{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .trend{position:relative}
+  svg.linechart{display:block;width:100%;height:160px}
+  .xax3{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);padding:2px 2px 0;font-variant-numeric:tabular-nums}
+  .tfoot{font-size:10px;color:var(--faint);margin-top:8px;line-height:1.5}
+
+  .footnote{margin-top:18px;background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.7;color:var(--soft)}
+  .footnote b{color:var(--ink)}
+  .footnote li{margin:2px 0}
+  @media(max-width:420px){
+    .page{padding:16px 10px 36px}
+    .mbody{padding:12px 12px 14px}
+    .cols{gap:6px}
+    .col .v{font-size:8px}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 弹窗图形</div>
+  <h1><span class="tagA">方案 A</span>给分布图补轴与目标线；趋势一次看全 1/2/3 志愿</h1>
+  <p class="lede">
+    分布图的问题不是柱子本身，而是<b>没有坐标与目标</b>：读者看不出 29% 是高是低、也看不出「≥18 学分」从哪一格开始。
+    趋势图的问题是<b>一次只看一个档位</b>，来回点标签才比得出来。方案 A 两者都补上参照系。
+  </p>
+
+  <div class="sechead"><h2>① 学分中签模拟</h2><span>分布图 + 目标线</span></div>
+
+  <div class="modal">
+    <div class="mhead"><div class="mtitle">当前已选 · 学分中签模拟</div><button class="mclose">✕</button></div>
+    <div class="mbody">
+      <div class="modes"><span class="mode on">实时取值</span><span class="mode">手动覆盖</span></div>
+      <div class="note">每门课中签概率（实时取值随所选身份/志愿；切「手动覆盖」可修改，留空 = 暂不计入）</div>
+      <div class="srow"><span class="n">高等数学(2)</span><span class="c">4学分</span><span class="t">必修 · 1志愿</span><span class="p">100</span></div>
+      <div class="srow"><span class="n">大学物理B(1)</span><span class="c">3学分</span><span class="t">必修 · 2志愿</span><span class="p">75</span></div>
+      <div class="srow"><span class="n">法语（第二外国语）</span><span class="c">3学分</span><span class="t">任选 · 优先</span><span class="p">100</span></div>
+
+      <div class="stats">
+        <div class="stat"><b>18.83</b><i>期望学分</i></div>
+        <div class="stat"><b>19</b><i>最可能学分</i></div>
+        <div class="stat"><b>82%</b><i>≥ 18 学分</i></div>
+        <div class="stat"><b>7 门</b><i>参与统计</i></div>
+      </div>
+
+      <div class="chartcard">
+        <div class="ch">总学分分布<span>虚线右侧 = 达成目标（≥18）</span></div>
+        <div class="plot">
+          <div class="yl">
+            <span style="top:0;">30%</span>
+            <span style="top:33.3%;">20%</span>
+            <span style="top:66.6%;">10%</span>
+            <span style="top:100%;">0</span>
+          </div>
+          <div class="bars">
+            <div class="grid">
+              <i style="top:0"></i><i style="top:33.3%"></i><i style="top:66.6%"></i><i style="top:calc(100% - 1px)"></i>
+            </div>
+            <div class="cols">
+              <div class="col"><span class="v">2%</span><span class="b" style="height:6.7%"></span></div>
+              <div class="col"><span class="v">5%</span><span class="b" style="height:16.7%"></span></div>
+              <div class="col"><span class="v">11%</span><span class="b" style="height:36.7%"></span></div>
+              <div class="col hi"><span class="v">21%</span><span class="b" style="height:70%"></span></div>
+              <div class="col hi"><span class="v">29%</span><span class="b" style="height:96.7%"></span></div>
+              <div class="col hi"><span class="v">19%</span><span class="b" style="height:63.3%"></span></div>
+              <div class="col hi"><span class="v">9%</span><span class="b" style="height:30%"></span></div>
+              <div class="col hi"><span class="v">4%</span><span class="b" style="height:13.3%"></span></div>
+            </div>
+            <div class="tgt" style="left:37.5%"><b>目标 18</b></div>
+          </div>
+        </div>
+        <div class="xax"><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span></div>
+      </div>
+      <div class="tfoot">假设各课中签相互独立（志愿级联已计入单课概率）· 点柱子看「N 学分 · x%」</div>
+    </div>
+  </div>
+
+  <div class="sechead"><h2>② 各志愿概率趋势</h2><span>多档位同图</span></div>
+
+  <div class="modal">
+    <div class="mhead"><div class="mtitle">数据结构 · 概率趋势</div><button class="mclose">✕</button></div>
+    <div class="mbody">
+      <div class="row2">
+        <span class="lbl">类型</span>
+        <div class="tabs"><span class="tab">必修</span><span class="tab">限选</span><span class="tab on">任选</span><span class="tab">优先</span></div>
+      </div>
+      <div class="tmeta">
+        <span class="cur">当前 86%</span>
+        <span class="delta">▲ +1%</span>
+        <span class="last">最后更新 2026-12-13 20:00</span>
+      </div>
+      <div class="legend">
+        <span class="lg"><span class="dot" style="background:#2f6bff"></span>1志愿 <b>86%</b></span>
+        <span class="lg"><span class="dot" style="background:#07c160"></span>2志愿 <b>56%</b></span>
+        <span class="lg"><span class="dot" style="background:#ff9f1a"></span>3志愿 <b>27%</b></span>
+      </div>
+      <div class="trend">
+        <svg class="linechart" viewBox="0 0 520 170" preserveAspectRatio="none" aria-label="1/2/3 志愿概率趋势">
+          <g stroke="rgba(28,39,64,.08)" stroke-width="1">
+            <line x1="8" y1="8" x2="512" y2="8"/>
+            <line x1="8" y1="46.5" x2="512" y2="46.5"/>
+            <line x1="8" y1="85" x2="512" y2="85"/>
+            <line x1="8" y1="123.5" x2="512" y2="123.5"/>
+            <line x1="8" y1="162" x2="512" y2="162"/>
+          </g>
+          <polyline points="8.0,51.1 53.8,48.0 99.6,52.7 145.5,45.0 191.3,38.8 237.1,40.3 282.9,34.2 328.7,32.6 374.5,35.7 420.4,31.1 466.2,29.6 512.0,29.6"
+            fill="none" stroke="#2f6bff" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <polyline points="8.0,92.7 53.8,89.6 99.6,94.2 145.5,86.5 191.3,83.5 237.1,85.0 282.9,80.4 328.7,81.9 374.5,78.8 420.4,77.3 466.2,78.8 512.0,75.8"
+            fill="none" stroke="#07c160" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" opacity=".55" vector-effect="non-scaling-stroke"/>
+          <polyline points="8.0,134.3 53.8,132.7 99.6,135.8 145.5,131.2 191.3,128.1 237.1,129.7 282.9,126.6 328.7,125.0 374.5,126.6 420.4,123.5 466.2,122.0 512.0,120.4"
+            fill="none" stroke="#ff9f1a" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" opacity=".55" vector-effect="non-scaling-stroke"/>
+          <circle cx="512" cy="29.6" r="4" fill="#2f6bff" stroke="#fff" stroke-width="2"/>
+          <circle cx="512" cy="75.8" r="3" fill="#07c160" stroke="#fff" stroke-width="1.5" opacity=".7"/>
+          <circle cx="512" cy="120.4" r="3" fill="#ff9f1a" stroke="#fff" stroke-width="1.5" opacity=".7"/>
+        </svg>
+        <div class="xax3"><span>12-10 08:00</span><span>12-11 08:00</span><span>12-12 08:00</span><span>12-13 20:00</span></div>
+      </div>
+      <div class="tfoot">按检查点窗口（8/12/16/20 点）记录志愿统计快照 · 保留最近 60 窗口（约 15 天）</div>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <b>方案 A 的取舍</b>
+    <ul>
+      <li>分布图给 0–30% 纵轴与「目标 18」虚线；达标格实心蓝、未达标灰蓝，读者不必读表才知道 ≥18 有多少。</li>
+      <li>趋势图把 1/2/3 志愿画在同一坐标系；当前档位加粗、其余降透明度但仍可见；图例同时给当前值与颜色。</li>
+      <li>两图共用同一套网格/字号/留白；数据仍是原来的 <code>creditDist</code> 与 <code>probSeries</code>，不改概率口径。</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

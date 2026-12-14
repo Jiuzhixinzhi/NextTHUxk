@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方案 B · 课表块大一号、只留必要信息；弹窗改实心</title>
+<style>
+  :root{
+    --ink:#1f2329; --soft:#5f6672; --faint:#9aa1ac; --line:rgba(28,39,64,.1);
+    --accent:#2f6bff; --green:#07c160; --red:#ee4d4d; --amber:#ff9f1a; --violet:#8b5cf6;
+    --paper:#eef1f6;
+    --edge:inset 0 1px 0 rgba(255,255,255,.85), inset 0 0 0 1px rgba(28,39,64,.06);
+    --shadow:0 8px 32px rgba(28,39,64,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","MiSans","Source Han Sans SC","Noto Sans SC",sans-serif;color:var(--ink);background:var(--paper);letter-spacing:.01em}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;background:
+    radial-gradient(620px 430px at 8% 2%, rgba(47,107,255,.14), transparent 62%),
+    radial-gradient(540px 400px at 94% 22%, rgba(139,92,246,.11), transparent 60%),
+    radial-gradient(680px 460px at 46% 108%, rgba(7,193,96,.06), transparent 64%);}
+  .page{position:relative;max-width:700px;margin:0 auto;padding:20px 14px 44px}
+  .brand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--soft);letter-spacing:.04em}
+  .branddot{width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,#2f6bff,#8b5cf6);box-shadow:0 0 0 2px rgba(47,107,255,.14)}
+  h1{font-size:19px;line-height:1.35;margin:10px 0 6px;font-weight:800}
+  .tagB{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.06em;color:#fff;background:linear-gradient(135deg,#0f172a,#475569);border-radius:999px;padding:2px 9px;vertical-align:2px;margin-right:6px}
+  .lede{margin:0 0 16px;font-size:12.5px;line-height:1.7;color:var(--soft)}
+  .lede b{color:var(--ink)}
+  .sechead{display:flex;align-items:baseline;gap:8px;margin:18px 0 8px}
+  .sechead h2{font-size:13px;font-weight:800;margin:0}
+  .sechead span{font-size:11px;color:var(--faint)}
+
+  .panel{background:rgba(255,255,255,.55);backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);
+    box-shadow:var(--edge),var(--shadow);border-radius:14px;padding:12px 14px}
+  .ptitle{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:8px}
+  .ptitle .s{font-size:11px;color:var(--soft);font-weight:400}
+  .ptitle .acts{margin-left:auto;display:flex;gap:6px}
+  .stagebtn{background:rgba(255,255,255,.7);border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:10.5px;font-weight:600;color:var(--ink);font-family:inherit}
+  .chips{display:flex;gap:6px;margin-bottom:8px}
+  .chip{border:1px solid transparent;background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 1px var(--line);color:var(--soft);border-radius:999px;padding:2px 11px;font-size:11px;font-weight:600}
+  .chip.on{background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(47,107,255,.3)}
+
+  .cmp{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
+  .cmpcard{width:112px}
+  .cmplabel{font-size:9.5px;font-weight:800;color:var(--faint);letter-spacing:.08em;margin-bottom:4px;text-transform:uppercase}
+  .cmpcard.hi .cmplabel{color:var(--ink)}
+  .oldblk,.newblk{width:104px;border-radius:6px;padding:3px 5px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+  .oldblk{background:rgba(7,193,96,.13);border-left:3px solid var(--green);font-size:9.5px;line-height:1.25;height:82px}
+  .newblk{background:rgba(7,193,96,.13);border-left:3px solid var(--green);font-size:12px;line-height:1.3;height:60px}
+  .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub{font-size:.82em;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .wk{font-size:.8em;color:var(--soft);opacity:.78;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pg{display:inline-block;font-size:.86em;font-weight:700;border-radius:3px;padding:0 3px;color:#07994f;background:rgba(7,193,96,.16)}
+  .newblk .pg{font-size:10px}
+  .cap{font-size:8.5px;color:var(--faint);margin-top:4px;line-height:1.4}
+
+  .tt{display:flex;overflow-x:auto;padding-bottom:2px}
+  .gutter{width:38px;flex:none;position:relative;height:408px}
+  .gl{position:absolute;right:4px;transform:translateY(-50%);font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .day{flex:1;min-width:74px}
+  .dh{font-size:11px;font-weight:700;color:var(--soft);text-align:center;padding:2px 0 6px}
+  .db{position:relative;height:408px;border-radius:8px;background-image:repeating-linear-gradient(to bottom,transparent,transparent 0,rgba(28,39,64,.05) 0,rgba(28,39,64,.05) 1px,rgba(28,39,64,.02) 1px,rgba(28,39,64,.02) 60px)}
+  .blk{position:absolute;left:1px;right:1px;border-radius:6px;padding:3px 5px;font-size:12px;line-height:1.3;overflow:hidden;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4);cursor:pointer;display:flex;flex-direction:column;gap:1px}
+  .blk .pg{align-self:flex-start;font-size:10px}
+  .ttfoot{margin-top:6px;font-size:11px;color:var(--green)}
+
+  .screen{position:relative;border-radius:14px;overflow:hidden;background:#dfe4ec;box-shadow:0 10px 30px rgba(28,39,64,.1);min-height:430px}
+  .screen .backdrop{opacity:.55;filter:blur(3px) saturate(.85);padding:14px;min-height:430px}
+  .mask{position:absolute;inset:0;background:rgba(17,21,29,.38);display:flex;align-items:center;justify-content:center;padding:14px}
+  .modal{width:100%;max-width:460px;background:#fff;border:1px solid rgba(28,39,64,.08);border-radius:18px;overflow:hidden;
+    box-shadow:0 24px 64px rgba(16,20,32,.22)}
+  .mhead{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--line)}
+  .mtitle{font-size:14px;font-weight:700}
+  .mclose{background:none;border:none;color:var(--soft);font-size:14px;padding:2px 4px}
+  .mbody{padding:14px 18px 18px}
+  .tbhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .avg{font-size:26px;font-weight:800;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
+  .stars{color:var(--amber);font-size:13px;letter-spacing:.06em;display:block}
+  .cnt{font-size:11px;color:var(--faint)}
+  .tacts{display:flex;gap:12px;padding-bottom:8px;border-bottom:1px solid rgba(28,39,64,.06);margin-bottom:8px}
+  .tlink{font-size:11.5px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px;opacity:.8;text-decoration-color:rgba(28,39,64,.28)}
+  .tlink.pri{color:var(--accent);opacity:1;text-decoration-color:rgba(47,107,255,.35)}
+  .license{font-size:10px;color:var(--faint);line-height:1.5;margin-bottom:10px}
+  .item{background:#f6f8fb;border:1px solid rgba(28,39,64,.06);border-radius:10px;padding:8px 10px;margin-bottom:7px}
+  .ihead{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+  .ihead .stars{font-size:11px}
+  .score{font-size:11px;font-weight:700}
+  .grade{font-size:10px;font-weight:650;padding:1px 7px;border-radius:999px;background:rgba(7,193,96,.13);color:#07994f}
+  .date{font-size:10px;color:var(--faint);margin-left:auto;font-variant-numeric:tabular-nums}
+  .text{font-size:12px;line-height:1.62;color:var(--ink)}
+
+  .sim{background:#fff;border:1px solid rgba(28,39,64,.08);border-radius:16px;box-shadow:0 14px 40px rgba(16,20,32,.14);overflow:hidden}
+  .sim .mbody{padding:14px 18px 16px}
+  .modes{display:flex;gap:6px;margin-bottom:7px}
+  .mode{border:1px solid var(--line);background:#f6f8fb;border-radius:999px;padding:2px 11px;font-size:10.5px;color:var(--soft);font-family:inherit}
+  .mode.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .note{font-size:10px;color:var(--faint);margin-bottom:8px;line-height:1.45}
+  .srow{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(28,39,64,.045);font-size:11.5px}
+  .srow .n{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .srow .c{color:var(--soft);font-size:10.5px}
+  .srow .t{font-size:10px;color:var(--soft);background:#f0f3f7;border-radius:6px;padding:1px 6px}
+  .srow .p{width:52px;border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-size:10.5px;text-align:center;color:var(--ink);background:#fff}
+  .stats{display:flex;gap:8px;margin:10px 0 6px}
+  .stat{flex:1;text-align:center;background:#f6f8fb;border:1px solid rgba(28,39,64,.06);border-radius:10px;padding:7px 4px}
+  .stat b{display:block;font-size:15px;color:var(--accent);font-weight:800;font-variant-numeric:tabular-nums}
+  .stat i{font-style:normal;font-size:9.5px;color:var(--faint)}
+  .bars{display:flex;align-items:flex-end;gap:4px;height:64px;margin:8px 0 2px}
+  .bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px}
+  .bar .v{font-size:8.5px;color:var(--soft);font-variant-numeric:tabular-nums}
+  .bar .b{width:100%;background:linear-gradient(180deg,#7aa6ff,#2f6bff);border-radius:3px 3px 0 0}
+  .bar .x{font-size:8.5px;color:var(--faint)}
+  .simfoot{font-size:10px;color:var(--faint);margin-top:6px}
+
+  .footnote{margin-top:18px;background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:11.5px;line-height:1.7;color:var(--soft)}
+  .footnote b{color:var(--ink)}
+  @media(max-width:420px){
+    .page{padding:16px 10px 36px}
+    .panel{padding:10px 10px}
+    .gl{font-size:8.5px}
+    .cmpcard{width:104px}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="brand"><span class="branddot"></span>NextTHUxk · 右栏工作台</div>
+  <h1><span class="tagB">方案 B</span>课表块只留课名与一行小字；弹窗改实心</h1>
+  <p class="lede">
+    同样删掉块内时间，但把 <b>教师 · 课序</b> 也一并收进 hover：块内只保留 <b>课名 + 学分 + 周次 + 概率</b>，
+    字号能到 12px，七列窄格的观感最干净。代价是找老师、对课序要悬停看一眼。
+  </p>
+
+  <div class="sechead"><h2>① 右侧课表预览</h2><span>同宽对照 → 完整网格</span></div>
+
+  <div class="panel">
+    <div class="ptitle">课表预览 <span class="s">当前已选</span><span class="acts"><span class="stagebtn">学分模拟</span><span class="stagebtn">＋ 添加占用</span></span></div>
+    <div class="chips"><span class="chip on">当前已选</span><span class="chip">活跃草稿</span></div>
+
+    <div class="cmp">
+      <div class="cmpcard">
+        <div class="cmplabel">现状</div>
+        <div class="oldblk">
+          <div class="nm">高等数学(2)</div>
+          <div class="sub">4cr · 1(王)</div>
+          <div><span class="pg">100%</span></div>
+          <div class="wk">08:00-09:35 · 全周</div>
+        </div>
+        <div class="cap">9.5px · 四行</div>
+      </div>
+      <div class="cmpcard hi">
+        <div class="cmplabel">提案</div>
+        <div class="newblk">
+          <div class="nm">高等数学(2)</div>
+          <div class="sub">4cr · 全周</div>
+          <div><span class="pg">100%</span></div>
+        </div>
+        <div class="cap">12px · 三行（时间/教师删）</div>
+      </div>
+      <div class="cap" style="max-width:300px;align-self:center;">教师与课序在 hover 提示里；块内只留“我一眼要看”的三样：是什么课、几学分、哪几周。</div>
+    </div>
+
+    <div class="tt">
+      <div class="gutter">
+        <span class="gl" style="top:0px;">08:00</span>
+        <span class="gl" style="top:86px;">10:00</span>
+        <span class="gl" style="top:173px;">12:00</span>
+        <span class="gl" style="top:259px;">14:00</span>
+        <span class="gl" style="top:346px;">16:00</span>
+      </div>
+
+      <div class="day">
+        <div class="dh">一</div>
+        <div class="db">
+          <div class="blk" style="top:0;height:66px;background:rgba(7,193,96,.13);border-left:3px solid #07c160;">
+            <div class="nm">高等数学(2)</div><div class="sub">4cr · 全周</div><span class="pg" style="color:#07994f;background:rgba(7,193,96,.16);">100%</span>
+          </div>
+          <div class="blk" style="top:259px;height:66px;background:rgba(255,159,26,.15);border-left:3px solid #ff9f1a;">
+            <div class="nm">大学物理B(1)</div><div class="sub">3cr · 1-16周</div><span class="pg" style="color:#b97500;background:rgba(255,159,26,.18);">75%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">二</div>
+        <div class="db">
+          <div class="blk" style="top:86px;height:66px;background:rgba(255,159,26,.15);border-left:3px solid #ff9f1a;">
+            <div class="nm">数据结构</div><div class="sub">3cr · 全周</div><span class="pg" style="color:#b97500;background:rgba(255,159,26,.18);">60%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">三</div>
+        <div class="db">
+          <div class="blk" style="top:0;height:66px;background:rgba(47,107,255,.1);border-left:3px solid #2f6bff;">
+            <div class="nm">线性代数(1)</div><div class="sub">3cr · 全周</div><span class="pg" style="color:#1d4ed8;background:rgba(47,107,255,.14);">88%</span>
+          </div>
+          <div class="blk" style="top:346px;height:66px;background:rgba(139,92,246,.12);border-left:3px solid #8b5cf6;">
+            <div class="nm">法语（第二外国语）</div><div class="sub">3cr · 全周</div><span class="pg" style="color:#6d28d9;background:rgba(139,92,246,.16);">优先</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">四</div>
+        <div class="db">
+          <div class="blk" style="top:86px;height:66px;background:rgba(238,77,77,.1);border-left:3px solid #ee4d4d;">
+            <div class="nm">马克思主义基本原理</div><div class="sub">3cr · 1-8周</div><span class="pg" style="color:#c62828;background:rgba(238,77,77,.13);">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="day">
+        <div class="dh">五</div>
+        <div class="db">
+          <div class="blk" style="top:259px;height:66px;background:rgba(7,193,96,.13);border-left:3px solid #07c160;">
+            <div class="nm">大学英语(3)</div><div class="sub">3cr · 9-16周</div><span class="pg" style="color:#07994f;background:rgba(7,193,96,.16);">100%</span>
+          </div>
+          <div class="blk" style="top:346px;height:66px;background:rgba(255,159,26,.15);border-left:3px solid #ff9f1a;">
+            <div class="nm">体育-羽毛球</div><div class="sub">1cr · 全周</div><span class="pg" style="color:#b97500;background:rgba(255,159,26,.18);">45%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="day"><div class="dh">六</div><div class="db"></div></div>
+      <div class="day"><div class="dh">日</div><div class="db"></div></div>
+    </div>
+    <div class="ttfoot">7门课 · 20学分 · 自定义占用1项</div>
+  </div>
+
+  <div class="sechead"><h2>② 弹窗改为实心</h2><span>点评详情 / 学分模拟 / 简介 / 概率趋势 同一材质</span></div>
+
+  <div class="screen">
+    <div class="backdrop">
+      <div class="cmp" style="margin:0 0 8px">
+        <div class="cmpcard" style="width:90px"><div class="oldblk" style="width:84px;height:56px"><div class="nm" style="font-size:9px">高等数学(2)</div><div class="sub" style="font-size:8px">4cr · 1(王)</div></div></div>
+        <div class="cmpcard" style="width:90px"><div class="oldblk" style="width:84px;height:56px;background:rgba(255,159,26,.15);border-color:#ff9f1a"><div class="nm" style="font-size:9px">大学物理B(1)</div><div class="sub" style="font-size:8px">3cr · 2(李)</div></div></div>
+        <div class="cmpcard" style="width:90px"><div class="oldblk" style="width:84px;height:56px;background:rgba(238,77,77,.1);border-color:#ee4d4d"><div class="nm" style="font-size:9px">马原</div><div class="sub" style="font-size:8px">3cr · 3(赵)</div></div></div>
+      </div>
+      <div style="font-size:10px;color:var(--soft)">（下层是课表，弹窗打开后不再透字）</div>
+    </div>
+
+    <div class="mask">
+      <div class="modal">
+        <div class="mhead"><div class="mtitle">法语（第二外国语） · 社区点评</div><button class="mclose">✕</button></div>
+        <div class="mbody">
+          <div class="tbhead">
+            <span class="avg">4.6</span>
+            <span><span class="stars">★★★★★</span><span class="cnt">12 条点评 · 外文系</span></span>
+          </div>
+          <div class="tacts"><a class="tlink">查看课程页 ↗</a><a class="tlink pri">✎ 去写点评</a></div>
+          <div class="license">点评数据来自 THU选课社区 贡献者，以 CC BY-NC 4.0 提供 · 仅限非商业用途</div>
+          <div class="item">
+            <div class="ihead"><span class="stars">★★★★☆</span><span class="score">4</span><span class="grade">给分 90-95</span><span class="date">2026-06-18</span></div>
+            <div class="text">零基础也能跟，老师每节课都留练习时间；期末口试占比不高，给分厚道。</div>
+          </div>
+          <div class="item">
+            <div class="ihead"><span class="stars">★★★★★</span><span class="score">5</span><span class="grade">给分 95+</span><span class="date">2026-01-09</span></div>
+            <div class="text">作业量适中，语法讲得细。适合当第二外语刷学分。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="height:12px"></div>
+
+  <div class="sim">
+    <div class="mhead"><div class="mtitle">当前已选 · 学分中签模拟</div><button class="mclose">✕</button></div>
+    <div class="mbody">
+      <div class="modes"><span class="mode on">实时取值</span><span class="mode">手动覆盖</span></div>
+      <div class="note">每门课中签概率（实时取值随所选身份/志愿；切「手动覆盖」可修改）</div>
+      <div class="srow"><span class="n">高等数学(2)</span><span class="c">4学分</span><span class="t">必修 · 1志愿</span><span class="p">100</span></div>
+      <div class="srow"><span class="n">大学物理B(1)</span><span class="c">3学分</span><span class="t">必修 · 2志愿</span><span class="p">75</span></div>
+      <div class="srow"><span class="n">法语（第二外国语）</span><span class="c">3学分</span><span class="t">任选 · 优先</span><span class="p">100</span></div>
+      <div class="stats">
+        <div class="stat"><b>18.25</b><i>期望学分</i></div>
+        <div class="stat"><b>20</b><i>最可能学分</i></div>
+        <div class="stat"><b>86%</b><i>≥ 18 学分</i></div>
+        <div class="stat"><b>7 门</b><i>参与统计</i></div>
+      </div>
+      <div class="bars">
+        <div class="bar"><span class="v">6%</span><span class="b" style="height:8px"></span><span class="x">16</span></div>
+        <div class="bar"><span class="v">22%</span><span class="b" style="height:26px"></span><span class="x">17</span></div>
+        <div class="bar"><span class="v">41%</span><span class="b" style="height:48px"></span><span class="x">18</span></div>
+        <div class="bar"><span class="v">86%</span><span class="b" style="height:60px;background:linear-gradient(180deg,#34c777,#07c160)"></span><span class="x">≥18</span></div>
+      </div>
+      <div class="simfoot">假设各课中签相互独立（志愿级联已计入单课概率）</div>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <b>改动清单（方案 B）</b><br>
+    · 课表块：删除时间行，小字只留 <code>4cr · 全周</code>（教师/课序移入 hover 提示）；字号 9.5 → 12px，小字 8.5 → 9.8px，概率胶囊 8.5 → 10px。<br>
+    · 弹窗：<code>--nx-glass-strong</code> 的 72% + 36px 模糊只对弹窗停用，改实心 <code>#fff</code> + 描边 + 投影；弹窗内小卡/输入框改 <code>#f6f8fb</code>；遮罩保留轻模糊 + 38% 压暗。<br>
+    · 不动：左栏课程卡、顶栏、Toast。
+  </div>
+</div>
+</body>
+</html>
